@@ -1,0 +1,22 @@
+{
+  "name": "krikbuzz-live",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel run dev",
+    "build": "pnpm -r run build",
+    "check": "tsc --noEmit && pnpm -r run check",
+    "test": "vitest run",
+    "benchmark": "node --env-file-if-exists=.env.benchmark benchmark/run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^6.0.0",
+    "vitest": "^4.0.0",
+    "prettier": "^3.6.0"
+  }
+}
