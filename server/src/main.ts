@@ -10,17 +10,14 @@ try {
   await pool.end();
   throw Error("Database migration failed");
 }
-const { server, hub, publish } = createApp(pool);
+const { server, hub, step } = createApp(pool);
 const port = Number(process.env.PORT ?? 3000);
 let stop: (() => void) | undefined;
 server.listen(port, process.env.HOST ?? "127.0.0.1", () => {
   const address = server.address();
   if (address && typeof address !== "string")
     console.log("Listening on port", address.port);
-  stop = startSimulator(pool, publish, () => {
-    console.error("Simulator transaction failed");
-    for (const ws of hub.clients) ws.close(1011, "Reconnect for recovery");
-  });
+  stop = startSimulator(step);
 });
 function shutdown() {
   stop?.();

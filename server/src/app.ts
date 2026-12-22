@@ -1,3 +1,5 @@
+import { registerAuth, role, signingKey } from "./auth.ts";
+import { createStepper } from "./simulator.ts";
 import { once } from "node:events";
 import type { Database } from "./db/database.ts";
 import { Stream } from "./realtime.ts";
@@ -17,7 +19,10 @@ const subscription = z.object({
     .optional(),
 });
 
-export function createApp(pool: Database) {
+export function createApp(
+  pool: Database,
+  key = signingKey(process.env.JWT_SECRET),
+) {
   const app = express();
   app.disable("x-powered-by");
   app.get("/api/health", (_req, res) => {
@@ -66,8 +71,28 @@ export function createApp(pool: Database) {
     }
     res.end("]}");
   });
+  app.use(express.json({ limit: "8kb" }));
+  const authenticate = registerAuth(app, pool, key);
+  const step = createStepper(pool, publish, () => {
+    // A failed commit can have an unknown outcome. Reconnect from the last applied cursor.
+    for (const ws of hub.clients) ws.close(1011, "Reconnect for recovery");
+  });
+  app.post(
+    "/api/matches/:id/simulate",
+    authenticate,
+    role("admin"),
+    async (req, res) => {
+      if (req.params.id !== "demo") {
+        res.status(404).json({ error: "Unknown match" });
+        return;
+      }
+      res.json({ ball: await step() });
+    },
+  );
   const errors: express.ErrorRequestHandler = (_err, _req, res, _next) => {
     if (res.headersSent) res.destroy();
+    else if (_err.status >= 400 && _err.status < 500)
+      res.status(_err.status).json({ error: "Invalid request body." });
     else res.status(503).json({ error: "Match data unavailable" });
   };
   app.use(errors);
@@ -129,5 +154,5 @@ export function createApp(pool: Database) {
   function publish(ball: Ball) {
     for (const stream of streams.values()) stream.publish(ball);
   }
-  return { server, hub, publish };
+  return { server, hub, publish, step };
 }

@@ -13,4 +13,10 @@ trap '"${compose[@]}" down -v' EXIT
 "${compose[@]}" up --wait -d db
 address=$("${compose[@]}" port db 5432)
 export TEST_DATABASE_URL="postgresql://krikbuzz:$POSTGRES_PASSWORD@$address/krikbuzz"
-pnpm exec vitest run --reporter=verbose tests/matches.test.ts
+ "${compose[@]}" exec -T db createdb -U krikbuzz features
+export TEST_FEATURES_URL="postgresql://krikbuzz:$POSTGRES_PASSWORD@$address/features"
+if [[ "${1:-}" == "features" ]]; then
+  pnpm exec vitest run --reporter=verbose tests/features.test.ts
+else
+  pnpm exec vitest run --reporter=verbose tests/features.test.ts tests/matches.test.ts
+fi
