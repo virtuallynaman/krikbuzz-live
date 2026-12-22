@@ -170,4 +170,225 @@ describe.skipIf(!url)("fan and admin API", () => {
       c.socket.close();
     }
   });
+  const predictions = match + "/predictions";
+  const pick = { innings: 1, over: 2, bucket: "11+" };
+  const board = async () => (await fetch(base + match + "/leaderboard")).json();
+  const mine = async () =>
+    (
+      await (
+        await fetch(base + predictions, {
+          headers: { authorization: "Bearer " + token },
+        })
+      ).json()
+    ).predictions;
+  // Fixed positions in the first three seeded games. Do not use the application
+  // scoring functions to compute expected points.
+  async function advanceTo(seq: number) {
+    const current = (await boundary(pool, "demo"))!;
+    expect(current).toBeLessThanOrEqual(seq);
+    for (let n = current; n < seq; n++) await step();
+  }
+  it("protects predictions and validates the exact three fields and target", async () => {
+    await advanceTo(3);
+    expect((await post(predictions, pick)).status).toBe(401);
+    expect((await post(predictions, pick, adminToken)).status).toBe(403);
+    expect(
+      (await post("/api/matches/none/predictions", pick, token)).status,
+    ).toBe(404);
+    expect((await fetch(base + "/api/matches/none/leaderboard")).status).toBe(
+      404,
+    );
+    expect((await fetch(base + predictions)).status).toBe(401);
+    for (const change of [
+      { bucket: "11" },
+      { bucket: null },
+      { over: "2" },
+      { over: 0 },
+      { over: 6 },
+      { innings: 3 },
+      { innings: 1.2 },
+      { points: 10 },
+      { userId },
+    ]) {
+      expect(
+        (await post(predictions, { ...pick, ...change }, token)).status,
+      ).toBe(400);
+    }
+    for (const change of [{ innings: 2 }, { over: 1 }, { over: 3 }])
+      expect(
+        (await post(predictions, { ...pick, ...change }, token)).status,
+      ).toBe(409);
+    expect(
+      (await post(predictions, pick, token, { "X-Game-Id": "2" })).status,
+    ).toBe(409);
+    expect(await mine()).toEqual([]);
+    expect(await board()).toEqual({
+      gameId: 1,
+      throughSeq: 3,
+      leaderboard: [],
+    });
+  });
+  it("accepts one of 16 concurrent submissions and scores each user once after commit", async () => {
+    await advanceTo(7);
+    const results = await Promise.all(
+      Array.from({ length: 16 }, () => post(predictions, pick, token)),
+    );
+    expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(results.filter((r) => r.status === 409)).toHaveLength(15);
+    expect(await results.find((r) => r.ok)!.json()).toEqual({
+      prediction: {
+        gameId: 1,
+        ...pick,
+        overRuns: null,
+        points: null,
+        voided: false,
+      },
+    });
+    for (const [name, bucket] of [
+      ["Near", "6-10"],
+      ["Miss", "0-5"],
+    ]) {
+      const fan = await (
+        await post("/api/auth/signup", {
+          name,
+          email: name + "@example.org",
+          password,
+        })
+      ).json();
+      expect(
+        (await post(predictions, { ...pick, bucket }, fan.token)).status,
+      ).toBe(201);
+    }
+    await advanceTo(12);
+    expect((await board()).leaderboard).toEqual([]);
+    await pool.query(
+      "ALTER TABLE predictions ADD CONSTRAINT fail_award CHECK(points IS NULL)",
+    );
+    try {
+      expect((await post(simulate, {}, adminToken)).status).toBe(503);
+      expect(await boundary(pool, "demo")).toBe(12);
+      expect((await mine())[0].points).toBeNull();
+    } finally {
+      await pool.query("ALTER TABLE predictions DROP CONSTRAINT fail_award");
+    }
+    const client = fan(base, 12);
+    try {
+      await once(client.socket, "open");
+      const ball = await step();
+      expect(ball.seq).toBe(13);
+      await expect.poll(() => client.boards.length).toBe(1);
+      expect(client.events).toEqual([ball]);
+      const json = await board();
+      expect(json.leaderboard).toEqual([
+        { userId, name: "Fan One", points: 10 },
+        { userId: expect.any(String), name: "Near", points: 3 },
+        { userId: expect.any(String), name: "Miss", points: 0 },
+      ]);
+      expect(client.boards[0]).toEqual({ type: "leaderboard", ...json });
+      expect(await mine()).toHaveLength(1);
+    } finally {
+      client.socket.close();
+    }
+  });
+  // Put both writers behind a held match lock, then release them in known order.
+  async function race(choice: typeof pick, deliveryFirst: boolean) {
+    const lock = await pool.connect();
+    await lock.query("BEGIN");
+    const waitFor = async (n: number) =>
+      expect
+        .poll(
+          async () =>
+            (
+              await pool.query(`SELECT count(*)::int AS n FROM pg_stat_activity
+   WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%FROM matches WHERE id=%FOR UPDATE%'`)
+            ).rows[0].n,
+          { interval: 20, timeout: 2000 },
+        )
+        .toBe(n);
+    const submit = () => post(predictions, choice, token);
+    try {
+      await lock.query("SELECT id FROM matches WHERE id='demo' FOR UPDATE");
+      const first = deliveryFirst ? step() : submit();
+      await waitFor(1);
+      const second = deliveryFirst ? submit() : step();
+      await waitFor(2);
+      await lock.query("COMMIT");
+      const [response, ball] = await Promise.all(
+        deliveryFirst ? [second, first] : [first, second],
+      );
+      expect(response).toHaveProperty("status", deliveryFirst ? 409 : 201);
+      expect(ball).toMatchObject({
+        innings: choice.innings,
+        over: choice.over,
+        ball: 1,
+      });
+    } finally {
+      await lock.query("ROLLBACK");
+      lock.release();
+    }
+  }
+  it("orders prediction and simulator row locks both ways", async () => {
+    await advanceTo(13);
+    await race({ ...pick, over: 3 }, false);
+    await advanceTo(19);
+    await race({ ...pick, over: 4 }, true);
+    expect((await mine()).map((p: { points: number }) => p.points)).toEqual([
+      10, 3,
+    ]);
+  });
+  it("locks on a first-ball wide and awards actual runs on a partial winning over", async () => {
+    await advanceTo(30);
+    expect(
+      (await post(predictions, { ...pick, innings: 2, over: 1 }, token)).status,
+    ).toBe(201);
+    await advanceTo(56);
+    const choice = { innings: 2, over: 5, bucket: "6-10" };
+    expect((await post(predictions, choice, token)).status).toBe(201);
+    const delivery = await step();
+    expect(delivery).toMatchObject({
+      kind: "wide",
+      over: 5,
+      ball: 1,
+      isLegal: false,
+    });
+    const other = await (
+      await post("/api/auth/signup", { ...account, email: "late@example.org" })
+    ).json();
+    expect((await post(predictions, choice, other.token)).status).toBe(409);
+    await advanceTo(61);
+    expect((await mine()).at(-1).points).toBeNull();
+    expect(await step()).toMatchObject({
+      gameEnded: true,
+      overComplete: false,
+    });
+    expect((await mine()).at(-1)).toMatchObject({ points: 10, overRuns: 6 });
+    expect((await board()).leaderboard[0].points).toBe(33);
+  });
+  it("separates games, rejects stale game headers and voids an unplayed over", async () => {
+    await advanceTo(62);
+    expect(
+      (
+        await post(predictions, { ...pick, over: 1 }, token, {
+          "X-Game-Id": "2",
+        })
+      ).status,
+    ).toBe(201);
+    await step();
+    expect(await board()).toMatchObject({ gameId: 2, leaderboard: [] });
+    expect(
+      (await post(predictions, pick, token, { "X-Game-Id": "1" })).status,
+    ).toBe(409);
+    expect((await post(predictions, pick, token)).status).toBe(201);
+    await advanceTo(75);
+    expect((await board()).leaderboard[0].points).toBe(6);
+    await advanceTo(180);
+    expect(
+      (await post(predictions, { ...pick, innings: 2, over: 5 }, token)).status,
+    ).toBe(201);
+    await advanceTo(184);
+    expect(await mine()).toEqual([
+      expect.objectContaining({ gameId: 3, voided: true, points: null }),
+    ]);
+    expect((await board()).leaderboard).toEqual([]);
+  }, 15000);
 });

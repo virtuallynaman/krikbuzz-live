@@ -5,10 +5,12 @@ import type { Ball } from "../server/src/db/matches.ts";
 const ball = (seq: number) => ({ seq }) as Ball;
 function client() {
   const received: number[] = [];
+  const messages: unknown[] = [];
   const socket = {
     readyState: 1 as 1 | 2 | 3,
     bufferedAmount: 0,
     send: (s: unknown) => {
+      messages.push(JSON.parse(String(s)));
       received.push(JSON.parse(String(s)).seq);
     },
     close: () => {
@@ -20,6 +22,7 @@ function client() {
   };
   return {
     socket,
+    messages,
     received,
     stream: new Stream(socket, 10),
   };
@@ -53,4 +56,24 @@ it("bounds the live queue during an unusually slow replay", () => {
   const { socket, stream } = client();
   for (let i = 11; i < 530; i++) stream.publish(ball(i));
   expect(socket.readyState).toBe(3);
+});
+
+it("sends only the newest board after the replay and buffered deliveries", async () => {
+  const { messages, stream } = client();
+  const board = { gameId: 1, throughSeq: 11, leaderboard: [] };
+  stream.board(board);
+  stream.publish(ball(12));
+  stream.board({ ...board, throughSeq: 12 });
+  await stream.replay(
+    (async function* () {
+      yield ball(11);
+    })(),
+  );
+  stream.publish(ball(13));
+  expect(messages).toEqual([
+    ball(11),
+    ball(12),
+    { type: "leaderboard", ...board, throughSeq: 12 },
+    ball(13),
+  ]);
 });

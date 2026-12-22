@@ -1,3 +1,4 @@
+import { settle } from "./predictions.ts";
 import { advance, type Position } from "../cricket/demo.ts";
 import { teams, oversPerInnings } from "../cricket/score.ts";
 import { transaction, type Database } from "./database.ts";
@@ -67,6 +68,7 @@ export async function recordBall(pool: Database): Promise<Ball> {
       "INSERT INTO balls(match_id,seq,event) VALUES ($1,$2,$3)",
       ["demo", seq, ball],
     );
+    await settle(client, ball);
     return ball;
   });
 }

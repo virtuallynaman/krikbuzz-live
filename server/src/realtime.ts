@@ -1,3 +1,4 @@
+import type { Board } from "./db/predictions.ts";
 import { setTimeout as wait } from "node:timers/promises";
 import { WebSocket } from "ws";
 import type { Ball } from "./db/matches.ts";
@@ -10,6 +11,7 @@ type Transport = Pick<
   "readyState" | "bufferedAmount" | "send" | "close" | "terminate"
 >;
 export class Stream {
+  private latestBoard?: Board;
   private cursor: number | undefined;
   private pending: Ball[] | null;
   private socket: Transport;
@@ -34,6 +36,14 @@ export class Stream {
     this.socket.send(JSON.stringify(ball));
     this.cursor = ball.seq;
   }
+  board(board: Board) {
+    if (this.pending) {
+      this.latestBoard = board;
+      return;
+    }
+    if (this.socket.readyState === WebSocket.OPEN)
+      this.socket.send(JSON.stringify({ type: "leaderboard", ...board }));
+  }
   publish(ball: Ball) {
     if (this.pending) {
       if (this.pending.length >= 512) this.socket.terminate();
@@ -52,5 +62,9 @@ export class Stream {
     }
     for (const ball of this.pending ?? []) this.send(ball);
     this.pending = null;
+    if (this.latestBoard) {
+      this.board(this.latestBoard);
+      this.latestBoard = undefined;
+    }
   }
 }

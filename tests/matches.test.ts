@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { nextOver } from "../server/src/cricket/predictions.ts";
 import { follow } from "../client/src/feed.ts";
 import { fan, exerciseFans } from "./fans.ts";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
@@ -164,7 +166,28 @@ describe.skipIf(!url)("disposable PostgreSQL match", () => {
     }
   }, 10000);
   it("delivers to 50 native clients in under 1s and replays across a process restart", async () => {
-    const seq = await boundary(pool, "demo");
-    await exerciseFans(url!, seq!);
+    const { lastSeq, lastBall } = await listing();
+    const signup = await fetch(base + "/api/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "load@example.org",
+        name: "Load fan",
+        password: randomBytes(16).toString("hex"),
+      }),
+    });
+    expect(signup.status).toBe(201);
+    const { token, user } = await signup.json();
+    const { innings, over } = nextOver(lastBall);
+    const prediction = await fetch(base + "/api/matches/demo/predictions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        authorization: "Bearer " + token,
+      },
+      body: JSON.stringify({ innings, over, bucket: "6-10" }),
+    });
+    expect(prediction.status).toBe(201);
+    await exerciseFans(url!, lastSeq, user.id);
   }, 60000);
 });

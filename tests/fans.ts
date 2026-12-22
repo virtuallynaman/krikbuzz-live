@@ -1,3 +1,4 @@
+import type { Board } from "../server/src/db/predictions.ts";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { expect } from "vitest";
@@ -7,14 +8,19 @@ export function fan(origin: string, since: number) {
   const socket = new WebSocket(
     origin.replace(/^http/, "ws") + "/ws?matchId=demo&since=" + since,
   );
+  const boards: Board[] = [];
   const events: Ball[] = [];
   const latencies: number[] = [];
   socket.onmessage = (e) => {
     const event = JSON.parse(e.data);
+    if (event.type === "leaderboard") {
+      boards.push(event);
+      return;
+    }
     latencies.push(Date.now() - event.recordedAt);
     events.push(event);
   };
-  return { socket, events, latencies };
+  return { socket, events, latencies, boards };
 }
 
 export async function launch(url: string) {
@@ -41,7 +47,11 @@ export async function launch(url: string) {
   }
 }
 
-export async function exerciseFans(url: string, initialSeq: number) {
+export async function exerciseFans(
+  url: string,
+  initialSeq: number,
+  userId: string,
+) {
   const count = 12;
   let app = await launch(url);
   const clients = Array.from({ length: 50 }, () => fan(app.base, initialSeq));
@@ -69,6 +79,11 @@ export async function exerciseFans(url: string, initialSeq: number) {
       .flatMap((c) => {
         expect(c.events.slice(0, count + 1)).toEqual(expected);
         expect(c.socket.readyState).toBe(WebSocket.OPEN);
+        expect(
+          c.boards.some((b) =>
+            b.leaderboard.some((entry) => entry.userId === userId),
+          ),
+        ).toBe(true);
         return c.latencies.slice(1, count + 1);
       })
       .sort((a, b) => a - b);

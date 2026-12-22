@@ -1,3 +1,4 @@
+import { registerPredictions } from "./prediction-routes.ts";
 import { registerAuth, role, signingKey } from "./auth.ts";
 import { createStepper } from "./simulator.ts";
 import { once } from "node:events";
@@ -73,10 +74,18 @@ export function createApp(
   });
   app.use(express.json({ limit: "8kb" }));
   const authenticate = registerAuth(app, pool, key);
-  const step = createStepper(pool, publish, () => {
-    // A failed commit can have an unknown outcome. Reconnect from the last applied cursor.
-    for (const ws of hub.clients) ws.close(1011, "Reconnect for recovery");
-  });
+  registerPredictions(app, pool, authenticate);
+  const step = createStepper(
+    pool,
+    publish,
+    (board) => {
+      for (const stream of streams.values()) stream.board(board);
+    },
+    () => {
+      // A failed commit can have an unknown outcome. Reconnect from the last applied cursor.
+      for (const ws of hub.clients) ws.close(1011, "Reconnect for recovery");
+    },
+  );
   app.post(
     "/api/matches/:id/simulate",
     authenticate,

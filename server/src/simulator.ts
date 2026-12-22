@@ -1,3 +1,4 @@
+import { leaderboard, type Board } from "./db/predictions.ts";
 import { recordBall, type Ball } from "./db/matches.ts";
 import type { Database } from "./db/database.ts";
 
@@ -6,13 +7,30 @@ import type { Database } from "./db/database.ts";
 export function createStepper(
   pool: Database,
   publish: (ball: Ball) => void,
+  publishBoard: (board: Board) => void,
   onFailure: () => void,
 ) {
+  let currentGame: number | undefined;
   let tail = Promise.resolve();
   return () => {
     const work = tail.then(async () => {
       const ball = await recordBall(pool);
       publish(ball);
+      if (
+        ball.gameId !== currentGame ||
+        ball.inningsEnded ||
+        ball.overComplete
+      ) {
+        currentGame = ball.gameId;
+        // This delivery already committed. A failed snapshot must not invite a second admin step.
+        try {
+          const board = await leaderboard(pool, ball.matchId);
+          if (board) publishBoard(board);
+        } catch {
+          console.error("Leaderboard refresh failed");
+          onFailure();
+        }
+      }
       return ball;
     });
     tail = work.then(() => {}, onFailure);
