@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+compose=(docker compose)
+if ! docker compose version >/dev/null 2>&1 && [[ -x .local/docker-compose ]]; then
+  compose=(.local/docker-compose)
+fi
+# Never target the development or production database.
+export COMPOSE_PROJECT_NAME="krikbuzz_test_$(openssl rand -hex 8)"
+export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+export POSTGRES_PORT=0
+trap '"${compose[@]}" down -v' EXIT
+"${compose[@]}" up --wait -d db
+address=$("${compose[@]}" port db 5432)
+export TEST_DATABASE_URL="postgresql://krikbuzz:$POSTGRES_PASSWORD@$address/krikbuzz"
+pnpm exec vitest run tests/matches.test.ts

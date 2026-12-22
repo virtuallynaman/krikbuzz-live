@@ -1,10 +1,11 @@
 import { it, expect, afterEach } from "vitest";
 import { once } from "node:events";
+import { database } from "../server/src/db/database.ts";
 import { createApp } from "../server/src/app.ts";
 
-const { server, hub } = createApp(async () => {
-  throw Error("private database error");
-});
+const { server, hub } = createApp(
+  database("postgresql://127.0.0.1:1/unavailable"),
+);
 async function start() {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");

@@ -11,7 +11,8 @@
     "build": "pnpm -r run build",
     "check": "tsc --noEmit && pnpm -r run check",
     "test": "vitest run",
-    "benchmark": "node --env-file-if-exists=.env.benchmark benchmark/run.ts"
+    "benchmark": "node --env-file-if-exists=.env.benchmark benchmark/run.ts",
+    "test:integration": "bash tests/integration.sh"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
