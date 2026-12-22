@@ -1,9 +1,10 @@
 import { once } from "node:events";
 import type { Database } from "./db/database.ts";
-import { listMatches, boundary, history } from "./db/matches.ts";
+import { Stream } from "./realtime.ts";
+import { listMatches, boundary, history, type Ball } from "./db/matches.ts";
 import { createServer } from "node:http";
 import express from "express";
-import { WebSocketServer } from "ws";
+import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 
 const subscription = z.object({
@@ -72,20 +73,61 @@ export function createApp(pool: Database) {
   app.use(errors);
   const server = createServer(app);
   const hub = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  const streams = new Map<WebSocket, Stream>();
+  const waitingForPong = new Set<WebSocket>();
+  const heartbeat = setInterval(() => {
+    for (const ws of streams.keys()) {
+      if (waitingForPong.has(ws)) ws.terminate();
+      else {
+        waitingForPong.add(ws);
+        ws.ping();
+      }
+    }
+  }, 25000);
+  heartbeat.unref();
+  server.once("close", () => clearInterval(heartbeat));
+
   server.on("upgrade", (req, socket, head) => {
     const url = URL.parse(req.url ?? "", "http://localhost");
+    const parsed = subscription.safeParse(
+      url && Object.fromEntries(url.searchParams),
+    );
     if (
       !url ||
       url.pathname !== "/ws" ||
-      !subscription.safeParse(Object.fromEntries(url.searchParams)).success
+      !parsed.success ||
+      url.searchParams.getAll("since").length > 1 ||
+      url.searchParams.getAll("matchId").length !== 1
     ) {
       socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
       return;
     }
+    const { matchId, since } = parsed.data;
     hub.handleUpgrade(req, socket, head, (ws) => {
       ws.on("error", () => ws.terminate());
-      hub.emit("connection", ws, req);
+      ws.on("pong", () => waitingForPong.delete(ws));
+      ws.once("close", () => {
+        streams.delete(ws);
+        waitingForPong.delete(ws);
+      });
+      const stream = new Stream(ws, since);
+      // Register synchronously, before reading the committed watermark.
+      streams.set(ws, stream);
+      if (since !== undefined) {
+        void boundary(pool, matchId)
+          .then((end) => {
+            if (end === undefined || since > end) {
+              ws.close(1008, "Invalid history cursor");
+              return;
+            }
+            return stream.replay(history(pool, matchId, since, end));
+          })
+          .catch(() => ws.close(1011, "Replay unavailable"));
+      }
     });
   });
-  return { server, hub };
+  function publish(ball: Ball) {
+    for (const stream of streams.values()) stream.publish(ball);
+  }
+  return { server, hub, publish };
 }

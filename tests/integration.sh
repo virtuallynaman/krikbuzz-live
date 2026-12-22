@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+pnpm --filter @krikbuzz/server build
 compose=(docker compose)
 if ! docker compose version >/dev/null 2>&1 && [[ -x .local/docker-compose ]]; then
   compose=(.local/docker-compose)
@@ -12,4 +13,4 @@ trap '"${compose[@]}" down -v' EXIT
 "${compose[@]}" up --wait -d db
 address=$("${compose[@]}" port db 5432)
 export TEST_DATABASE_URL="postgresql://krikbuzz:$POSTGRES_PASSWORD@$address/krikbuzz"
-pnpm exec vitest run tests/matches.test.ts
+pnpm exec vitest run --reporter=verbose tests/matches.test.ts

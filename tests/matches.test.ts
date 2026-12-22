@@ -1,3 +1,5 @@
+import { follow } from "../client/src/feed.ts";
+import { fan, exerciseFans } from "./fans.ts";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { once } from "node:events";
 import { createApp } from "../server/src/app.ts";
@@ -13,7 +15,7 @@ import { advance, type Position } from "../server/src/cricket/demo.ts";
 const url = process.env.TEST_DATABASE_URL;
 describe.skipIf(!url)("disposable PostgreSQL match", () => {
   const pool = database(url ?? "postgresql://127.0.0.1:1/unused");
-  const { server, hub } = createApp(pool);
+  const { server, hub, publish } = createApp(pool);
   let base: string;
   beforeAll(async () => {
     await Promise.all([migrate(pool), migrate(pool)]);
@@ -115,4 +117,54 @@ describe.skipIf(!url)("disposable PostgreSQL match", () => {
       await restarted.end();
     }
   }, 30000);
+
+  it("streams multiple pages in order while new commits are broadcast", async () => {
+    const client = fan(base, 0);
+    try {
+      await once(client.socket, "open");
+      for (let i = 0; i < 5; i++) publish(await recordBall(pool));
+      const expected = await balls(0);
+      await expect.poll(() => client.events.length).toBe(expected.length);
+      expect(client.events).toEqual(expected);
+      const invalid = fan(base, expected.length + 1);
+      const [event] = await once(invalid.socket, "close");
+      expect(event.code).toBe(1008);
+    } finally {
+      client.socket.close();
+    }
+  });
+  it("reconnects the web client after a dropped socket and catches a missed gap", async () => {
+    const end = await boundary(pool, "demo");
+    const seen: Ball[] = [];
+    const statuses: string[] = [];
+    const stop = follow(
+      base,
+      (ball) => seen.push(ball),
+      (s) => statuses.push(s),
+    );
+    try {
+      await expect.poll(() => seen.at(-1)?.seq).toBe(end);
+      const connected = Array.from(hub.clients);
+      expect(connected).toHaveLength(1);
+      connected[0].terminate();
+      await expect.poll(() => statuses.at(-1)).toBe("Reconnecting…");
+      const missed = [await recordBall(pool), await recordBall(pool)];
+      await expect.poll(() => seen.at(-1)?.seq).toBe(end! + 2);
+      expect(seen.slice(-2)).toEqual(missed);
+      // Emulate a lost publication while the socket still looks healthy.
+      const gap = await recordBall(pool);
+      const next = await recordBall(pool);
+      publish(next);
+      await expect.poll(() => seen.at(-1)?.seq).toBe(next.seq);
+      expect(seen.slice(-2)).toEqual([gap, next]);
+      expect(new Set(seen.map((b) => b.seq)).size).toBe(seen.length);
+      expect(statuses.at(-1)).toBe("Live");
+    } finally {
+      stop();
+    }
+  }, 10000);
+  it("delivers to 50 native clients in under 1s and replays across a process restart", async () => {
+    const seq = await boundary(pool, "demo");
+    await exerciseFans(url!, seq!);
+  }, 60000);
 });

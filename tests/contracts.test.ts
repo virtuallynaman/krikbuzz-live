@@ -27,9 +27,7 @@ it("keeps exact liveness separate from database availability", async () => {
   expect(await ready.json()).toEqual({ status: "unavailable" });
 });
 it("accepts the native WebSocket handshake for demo", async () => {
-  const socket = new WebSocket(
-    "ws://" + (await start()) + "/ws?matchId=demo&since=0",
-  );
+  const socket = new WebSocket("ws://" + (await start()) + "/ws?matchId=demo");
   await once(socket, "open");
   expect(hub.clients.size).toBe(1);
   socket.close();
