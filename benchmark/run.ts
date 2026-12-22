@@ -1,13 +1,14 @@
-import { mkdirSync, appendFileSync } from "node:fs";
+import {
+  mkdirSync,
+  appendFileSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { samples, prompt, grade, percentile, type Sample } from "./cases.ts";
 
-const google = [
-  "gemma-4-26b-a4b-it",
-  "gemma-4-31b-it",
-  "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite",
-];
+import { googleLimits, googleBudget, maxOutput } from "./quota.ts";
 const guard = "@cf/meta/llama-guard-3-8b";
 // Neurons per million input and output tokens.
 const rates: Record<string, [number, number]> = {
@@ -15,7 +16,7 @@ const rates: Record<string, [number, number]> = {
   [guard]: [44003, 2730],
   "@cf/google/gemma-4-26b-a4b-it": [9091, 27273],
 };
-const models = [...google, ...Object.keys(rates)];
+const models = [...Object.keys(googleLimits), ...Object.keys(rates)];
 const env = process.env;
 const directory = ".local/benchmarks";
 const path = directory + "/" + Date.now() + "-" + process.pid + ".jsonl";
@@ -81,7 +82,7 @@ function connection(model: string) {
           : {
               contents: [{ role: "user", parts: [{ text: content }] }],
               generationConfig: {
-                maxOutputTokens: 256,
+                maxOutputTokens: maxOutput,
                 ...(model.startsWith("gemini")
                   ? {
                       thinkingConfig: { thinkingLevel: "minimal" },
@@ -131,6 +132,7 @@ function failure(err: unknown) {
   if (err instanceof Error) {
     if (err.name === "TimeoutError") return "timeout";
     if (/^HTTP \d{3}$/.test(err.message)) return err.message;
+    if (err.message === "Daily budget exceeded") return err.message;
     if (err.message === "Unavailable") return "unavailable";
   }
   return "configuration/network error";
@@ -139,16 +141,42 @@ function suite(model: string) {
   return samples.filter((s) => model !== guard || s.task === "chat");
 }
 
+// Include prior local attempts, including failed requests, in a conservative
+// rolling-day total. Other users of the project are invisible to this runner.
+function previousAttempts(model: string) {
+  let count = 0;
+  for (const name of readdirSync(directory)) {
+    if (!name.endsWith(".jsonl")) continue;
+    const file = directory + "/" + name;
+    if (Date.now() - statSync(file).mtimeMs > 86_400_000) continue;
+    for (const line of readFileSync(file, "utf8").split("\n")) {
+      if (line && JSON.parse(line).model === model) count++;
+    }
+  }
+  return count;
+}
+
 async function run(model: string, quick: boolean) {
   const api = connection(model);
   await api.verify();
   const cf = !!rates[model];
-  const rpm = cf ? 30 : Number(env.GOOGLE_BENCH_RPM);
-  if (!Number.isInteger(rpm) || rpm < 1 || rpm > 30)
-    throw Error("Configure GOOGLE_BENCH_RPM from the account dashboard (1-30)");
   const cases = suite(model).filter(
     (s, i, all) => !quick || i === all.findIndex((t) => t.task === s.task),
   );
+  // Probe background generation first when interactive requests are failing.
+  if (quick) cases.reverse();
+  const budget = cf
+    ? { rpm: 30, daily: Infinity }
+    : googleBudget(
+        model,
+        Math.max(...cases.map((s) => Buffer.byteLength(prompt(s)))),
+      );
+  const { rpm, daily } = budget;
+  if (!cf) {
+    const prior = previousAttempts(model);
+    console.log(model, { rpm, daily, prior, requests: cases.length });
+    if (prior + cases.length > daily) throw Error("Daily budget exceeded");
+  }
   const rows = [];
   let errors = 0;
   for (const sample of cases) {

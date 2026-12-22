@@ -1,5 +1,26 @@
 import { expect, it } from "vitest";
-import { samples, grade, percentile } from "../benchmark/cases.ts";
+import { samples, grade, percentile, prompt } from "../benchmark/cases.ts";
+import { googleBudget, googleLimits, maxOutput } from "../benchmark/quota.ts";
+
+it("paces every Google candidate below all three dashboard limits", () => {
+  const bytes = Math.max(...samples.map((s) => Buffer.byteLength(prompt(s))));
+  for (const [model, limit] of Object.entries(googleLimits)) {
+    const { rpm, daily } = googleBudget(model, bytes);
+    expect(rpm).toBeGreaterThan(0);
+    expect(rpm).toBeLessThanOrEqual(limit.rpm * 0.8);
+    expect(rpm * (bytes + 64 + maxOutput)).toBeLessThanOrEqual(limit.tpm * 0.8);
+    expect(daily).toBe(limit.rpd * 0.8);
+    expect(samples.length).toBeLessThan(daily);
+  }
+});
+it("slows longer prompts and rejects unknown models", () => {
+  const model = "gemma-4-31b-it";
+  expect(googleBudget(model, 1200).rpm).toBeLessThan(
+    googleBudget(model, 200).rpm,
+  );
+  expect(() => googleBudget(model, 20000)).toThrow();
+  expect(() => googleBudget("unknown", 200)).toThrow();
+});
 it("keeps malformed, incorrect and valid answers distinct", () => {
   const ask = samples.find((s) => s.task === "ask")!;
   expect(grade(ask, '{"intent":"top_scorer","runs":99}').valid).toBe(false);
