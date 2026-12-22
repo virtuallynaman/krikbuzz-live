@@ -1,3 +1,6 @@
+import { Account, useAccount } from "./account.tsx";
+import { Predict, Leaderboard, Admin } from "./predictions.tsx";
+import { request, message, match, type Board } from "./api.ts";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { follow, type Ball } from "./feed.ts";
@@ -10,6 +13,15 @@ function outcome(b: Ball) {
   return b.runs === 0 ? "Dot" : b.runs === 1 ? "1 run" : b.runs + " runs";
 }
 function MatchCentre() {
+  const account = useAccount();
+  const session = account.session;
+  const [board, setBoard] = useState<Board>();
+  const [error, setError] = useState("");
+  function updateBoard(incoming: Board) {
+    setBoard((old) =>
+      !old || incoming.throughSeq >= old.throughSeq ? incoming : old,
+    );
+  }
   const [status, setStatus] = useState("Connecting…");
   const [feed, setFeed] = useState<Ball[]>([]);
   useEffect(
@@ -23,10 +35,18 @@ function MatchCentre() {
               : [ball],
           ),
         setStatus,
+        updateBoard,
       ),
     [],
   );
   const latest = feed[0];
+  useEffect(() => {
+    if (status !== "Live") return;
+    request<Board>(match + "/leaderboard")
+      .then(updateBoard)
+      .catch((e) => setError(message(e)));
+  }, [status, latest?.gameId]);
+  const visible = board?.gameId === latest?.gameId ? board : undefined;
   return (
     <main>
       <header>
@@ -35,6 +55,7 @@ function MatchCentre() {
         </span>
         <small role="status">{status}</small>
       </header>
+      <Account account={account} />
       {latest ? (
         <>
           <section aria-label="Scoreboard">
@@ -63,6 +84,24 @@ function MatchCentre() {
               </p>
             )}
           </section>
+          <div className="features">
+            {session?.user.role === "admin" ? (
+              <Admin token={session.token} />
+            ) : (
+              <Predict
+                key={session?.user.id ?? "guest"}
+                ball={latest}
+                session={session}
+                live={status === "Live"}
+                throughSeq={visible?.throughSeq}
+              />
+            )}
+            <Leaderboard
+              board={visible}
+              userId={session?.user.id}
+              error={error}
+            />
+          </div>
           <h2>Ball by ball</h2>
           <ol>
             {feed.map((b) => (

@@ -19,7 +19,7 @@ Vite supplies the development proxy. Production is planned as one Node process b
 - `matches` owns the sequence counter and current game and innings pointer. Every loop uses the same public id, `demo`.
 - `games` records one two-innings contest and its outcome. `innings` holds the latest scoring state for each side, including batter positions, free hit, target and count of all deliveries.
 - `balls` stores the complete JSON event as sent, unique by match and sequence. The foreign key to innings uses generated game and innings columns. Indexed ordered reads support replay and game-specific queries. The primary key and event must agree. Events are append-only in the application.
-- Rosters live in TypeScript for this fixed demo. The eight-game rotation is deterministic from game id, innings and delivery count. Storing each delivery still matters for historical accuracy after code changes. Account, prediction, chat and AI storage will be migrated with those features.
+- Rosters live in TypeScript for this fixed demo. The eight-game rotation is deterministic from game id, innings and delivery count. Storing each delivery still matters for historical accuracy after code changes. Chat and AI storage will be migrated with those features.
 
 ## Scoring and simulator
 
@@ -29,7 +29,23 @@ The demo models bat runs, single wides, no-balls with optional bat runs, free hi
 
 One process owns the 2.5 s timer. Ticks never overlap. Each locks the match row, reads the latest state, computes the next delivery, updates game, innings and counter and inserts the event on one database connection. A rollback leaves the sequence available. Publish only after commit. If commit outcome is uncertain, disconnect fans so they re-read from their cursor. A restart resumes from the latest commit without manufacturing deliveries for downtime. Only run one server instance. Row locking prevents conflicting writes but cannot coordinate multiple clocks or hubs.
 
-Future predictions should lock the same match row, use a unique key on fan, game, innings and over, and settle within this transaction.
+## Identity and simulation controls
+
+The public signup schema only accepts name, email and password. Normalize email before the unique database insert. Store salted Argon2id hashes. Login verifies the password and signs a 12-hour HS256 JWT. Middleware verifies the signature, issuer, subject and expiry, then looks up the current account and role. A deleted account or a demotion therefore takes effect on the next request. Admin creation runs outside the API and refuses existing emails.
+
+The client restores the bearer token from tab-scoped session storage and fetches the current user. Signing out clears the local token. An already copied token remains valid until expiry unless the account disappears or the key changes. The login and signup routes share an in-memory 30-attempt limit per minute per source IP. Review trusted proxy settings before putting the server behind Caddy so unrelated visitors do not share a limiter.
+
+Admin simulation and the timer share one queue from transaction start through publication. A manual step adds exactly one generated delivery. It does not override game facts, reset the timer or start another loop.
+
+## Prediction transactions
+
+The prediction writer takes the same match row lock as the simulator and reads the last committed event after obtaining that lock. The latest delivery's over is authoritative even if its first ball was a wide or no-ball. When the prediction wins the race it can commit before play starts. When the simulator wins, the request sees the new over and fails. A composite primary key on match, game, innings, over and user also makes parallel duplicate submissions impossible.
+
+The final over of an innings opens the next innings' first over. During the last over of a chase or after an early finish, the next game's first over is open. Accordingly a prediction refers to a match and a numbered game that may not have its first ball yet. The browser sends the optional target game in the X-Game-Id header. An unchanged three-field API request refers to the server's current target. Without a game identifier a client cannot distinguish a stale request for the same innings and over in a later loop.
+
+On over completion or an innings ending, sum all team runs in that over including the delivery just inserted. Award 10, 3 or 0 for distance zero, one or two between ordered buckets. A partial over counts its actual total. A future over skipped by a chase or all-out is void. Pending and void choices have null points. A scored miss has zero. A settlement error rolls back the prediction changes, state, delivery and match cursor together.
+
+The public leaderboard aggregates scored predictions for the active game. It sorts by descending points, then display name and id. The server sends a separate leaderboard snapshot after the committed ball on settlement and game changes. During replay each socket keeps only the newest pending snapshot. The client refetches on reconnection and uses throughSeq to ignore stale HTTP responses. Only ball events move the replay cursor.
 
 ## Ordered replay
 

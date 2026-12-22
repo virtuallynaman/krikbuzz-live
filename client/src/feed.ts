@@ -1,3 +1,4 @@
+import type { Board } from "./api.ts";
 import type { Ball } from "../../server/src/db/matches.ts";
 export type { Ball };
 
@@ -5,6 +6,7 @@ export function follow(
   origin: string,
   receive: (ball: Ball) => void,
   status: (label: string) => void,
+  onBoard?: (board: Board) => void,
 ) {
   let last: number | undefined;
   let closed = false;
@@ -48,7 +50,12 @@ export function follow(
       watch();
       ws.onmessage = ({ data }) => {
         if (closed || ws !== socket || ws.readyState !== WebSocket.OPEN) return;
-        const ball = JSON.parse(data) as Ball;
+        const ball = JSON.parse(data) as
+          Ball | (Board & { type: "leaderboard" });
+        if (ball.type === "leaderboard") {
+          onBoard?.(ball);
+          return;
+        }
         if (ball.type !== "ball" || last === undefined || ball.seq <= last)
           return;
         if (ball.seq !== last + 1) {
