@@ -13,7 +13,11 @@ trap '"${compose[@]}" down -v' EXIT
 "${compose[@]}" up --wait -d db
 address=$("${compose[@]}" port db 5432)
 export TEST_DATABASE_URL="postgresql://krikbuzz:$POSTGRES_PASSWORD@$address/krikbuzz"
- "${compose[@]}" exec -T db createdb -U krikbuzz features
+if [[ "${1:-}" == "--live-ai" ]]; then
+  node tests/live-ai.ts "$@"
+  exit
+fi
+"${compose[@]}" exec -T db createdb -U krikbuzz features
 export TEST_FEATURES_URL="postgresql://krikbuzz:$POSTGRES_PASSWORD@$address/features"
 "${compose[@]}" exec -T db createdb -U krikbuzz social
 export TEST_SOCIAL_URL="postgresql://krikbuzz:$POSTGRES_PASSWORD@$address/social"
