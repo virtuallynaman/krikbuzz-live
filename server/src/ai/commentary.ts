@@ -154,18 +154,20 @@ export class Commentary {
       "SELECT facts,reviewed,generated FROM commentary WHERE version=$1",
       [version],
     );
+    // Heap order changes after updates. Refill in the order deliveries
+    // first occur, including when replacing a rejected cache entry.
+    const byFacts = new Map(rows.map((row) => [row.facts, row]));
     this.pending.clear();
-    for (const row of rows) {
-      const event = schedule.get(row.facts);
-      if (!event) continue;
+    for (const [facts, event] of schedule) {
+      const row = byFacts.get(facts);
       const base = reviewed(event);
-      const extra = validate(event, { lines: row.generated });
-      if (!extra) this.pending.set(row.facts, event);
+      const extra = validate(event, { lines: row?.generated });
+      if (!extra) this.pending.set(facts, event);
       const verified =
-        JSON.stringify(base) === JSON.stringify(row.reviewed)
+        JSON.stringify(base) === JSON.stringify(row?.reviewed)
           ? row.reviewed
           : base;
-      this.cache.set(row.facts, [...verified, ...(extra ?? [])]);
+      this.cache.set(facts, [...verified, ...(extra ?? [])]);
     }
   }
 

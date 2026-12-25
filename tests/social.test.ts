@@ -318,6 +318,15 @@ describe.skipIf(!url)("chat and AI", () => {
     );
     await restarted.load(pool);
     expect(restarted.select(event, 2)).toBe(before);
+    await restarted.refill(pool, async () => ({
+      lines: [
+        "Raj to Aarav, a no-ball, one extra",
+        "Aarav faces Raj, one extra for a no-ball.",
+      ],
+    }));
+    expect(restarted.select(event, 2)).toBe(
+      "Raj to Aarav, a no-ball, one extra.",
+    );
     const { balls } = await (
       await fetch(base + "/api/matches/demo/balls?since=" + (ball.seq - 1))
     ).json();
