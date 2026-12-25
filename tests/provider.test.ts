@@ -61,7 +61,7 @@ it("propagates abort through the request without retries", async () => {
       createInference(pool, config, send)("ask", "test"),
     ).rejects.toMatchObject({ name: "AbortError" });
     expect(send).toHaveBeenCalledTimes(1);
-    expect(timeout).toHaveBeenCalledWith(4000);
+    expect(timeout).toHaveBeenCalledWith(6000);
   } finally {
     timeout.mockRestore();
   }

@@ -83,7 +83,7 @@ export function createInference(
         {
           method: "POST",
           redirect: "error",
-          signal: AbortSignal.timeout(task === "commentary" ? 10000 : 4000),
+          signal: AbortSignal.timeout(task === "commentary" ? 10000 : 6000),
           headers: {
             "Content-Type": "application/json",
             Authorization: "Bearer " + config.token,

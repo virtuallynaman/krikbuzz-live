@@ -73,11 +73,11 @@ One server-only adapter uses [Cloudflare Gemma 4 26B](https://developers.cloudfl
 
 | Task | Daily local allowance in neurons | Completion token cap | HTTP timeout |
 | --- | ---: | ---: | ---: |
-| Chat moderation | 4,000 | 32 | 4 s |
-| Question classification | 2,500 | 32 | 4 s |
+| Chat moderation | 4,000 | 32 | 6 s |
+| Question classification | 2,500 | 32 | 6 s |
 | Commentary refill | 1,500 | 96 | 10 s |
 
-A PostgreSQL upsert reserves millineurons in `ai_usage` by UTC day and task before a request. Estimate one input token per UTF-8 byte plus 128 for framing and reserve the maximum completion. Reconcile against reported counts. Keep the reservation if the provider fails or usage is unknown. No transaction or connection waits on the provider. A restart preserves the daily counters. The server permits six calls in flight and 120 attempts per rolling minute in memory. A 401, 403 or 429 pauses calls for at least one minute and respects a longer numeric Retry-After. Interactive calls never retry automatically.
+A PostgreSQL upsert reserves millineurons in `ai_usage` by UTC day and task before a request. Estimate one input token per UTF-8 byte plus 128 for framing and reserve the maximum completion. Reconcile against reported counts. Keep the reservation if the provider fails or usage is unknown. No transaction or connection waits on the provider. A restart preserves the daily counters. The server permits six calls in flight and 120 attempts per rolling minute in memory. A 401, 403 or 429 pauses calls for at least one minute and respects a longer numeric Retry-After. Interactive calls never retry automatically. The six-second inference deadline leaves two seconds of the browser’s eight-second timeout for the rest of a request. Slow provider responses can still time out.
 
 The 2,000-neuron margin allows for estimation error and some other usage. These estimates cannot enforce account billing or see other databases, benchmarks or changes to pricing. Use only an unbilled free account and compare the dashboard with `SELECT day, task, attempts, millineurons / 1000.0 AS neurons FROM ai_usage ORDER BY day DESC, task;` before enabling public traffic.
 
@@ -85,7 +85,7 @@ The 2,000-neuron margin allows for estimation error and some other usage. These 
 
 At one delivery per 2.5 seconds a fresh call for each would require 34,560 calls per day. The seeded rotation has 483 deliveries and only 222 distinct keys using bowler, batter, kind, bat runs and free-hit status. Other context is deliberately excluded. The server bundles reviewed Gemma variants with player slots for each scoring outcome, so all eight games are covered before the first connection. A rotation test checks every scheduled event across two cycles.
 
-At startup an independent task reproduces the schedule with the scoring engine and seeds the `commentary` table under a model and prompt version. It validates cached lines on load. With credentials, the worker asks Gemma to compose two further lines per missing key from interchangeable clauses derived from those facts. Check both full lines against the permitted combinations, including player roles, and reject duplicate or malformed pairs. This trades variety for a strict grounding guarantee. Rejected pairs keep the reviewed lines and can be revisited on restart. The worker waits three seconds between successes, backs off a minute on transport or budget failure and stops when the queue empties. Bump the version when changing the prompt or grammar.
+At startup an independent task reproduces the schedule with the scoring engine and seeds the `commentary` table under a model and prompt version. It validates cached lines on load and processes missing or rejected entries in first-delivery order. PostgreSQL can change the physical order of cache rows after updates. With credentials, the worker asks Gemma to compose two further lines per missing key from interchangeable clauses derived from those facts. Check both full lines against the permitted combinations, including player roles, and reject duplicate or malformed pairs. This trades variety for a strict grounding guarantee. Rejected pairs keep the reviewed lines and can be revisited on restart. The worker waits three seconds between successes, backs off a minute on transport or budget failure and stops when the queue empties. Bump the version when changing the prompt or grammar.
 
 The live transaction only selects an in-memory line by sequence and adds the free-hit call when applicable. The complete line is stored in the ball event before publication. A later refill cannot change replay. Existing events recorded before commentary retain their original fields. The browser still shows their bowler and batter.
 
