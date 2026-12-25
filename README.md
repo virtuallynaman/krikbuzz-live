@@ -26,6 +26,17 @@ To enable the approved Cloudflare Workers AI model, use an existing free account
 
 Enabling AI starts a paced background refill of up to 222 missing commentary pairs per clean rotation cache, plus interactive requests. See [budget and failure behavior](ARCHITECTURE.md#inference-budget). The provider receives synthetic delivery facts, supported question text or a public display name and chat message. Keep private details out of the forms.
 
+### Optional verification with real inference
+
+Use an unbilled account with free quota remaining. Create a private configuration once with `(umask 077 && cp -n .env.example .env)` and edit locally. Keep values out of command arguments and logs. This test needs just the three Cloudflare variables above. The harness supplies disposable local PostgreSQL and a temporary signing key. Leave the development server stopped to avoid its separate background refill.
+
+- `pnpm test:integration --live-ai` exercises the real application and provider with synthetic inputs. It can send up to 15 requests. Allow roughly two minutes, including the cooldown test.
+- Append `--interactive` to skip generation when retesting chat and Ask. This caps the run at 11 requests.
+- Append `--stream` to check only moderation, live delivery, the chase question and recovery in up to eight requests.
+- Append `--benchmark-env` to use only the Cloudflare configuration from a private `.env.benchmark` for this test. This option does not change normal server startup or write credentials to disk.
+
+The verifier prints aggregate usage, timings and statuses. It stops on missing usage, an HTTP error or a transport failure. After a single moderation timeout it checks that the message was withheld, continues with the remaining cases and reports an incomplete run. A second timeout stops the run. No requests start after 25 reported neurons. A request already in flight can exceed that threshold. Each run has a fresh local ledger. Check the account dashboard before repeating, since a timed-out request may still cost neurons. Ordinary tests never contact the provider.
+
 ## Accounts and predictions
 
 Register a fan in the browser with a display name, valid email and 8–128 character password. For a local admin set ADMIN_EMAIL and ADMIN_PASSWORD to fresh values in the private root .env, run `pnpm --filter @krikbuzz/server create-admin`, then remove those two values. Sign in normally. Existing emails are refused. Admin credentials are never published.
@@ -62,17 +73,20 @@ Ask about the current game in up to 240 characters, with a limit of 30 requests 
 
 ## Local verification on Dec 25
 
-`pnpm check` and `pnpm build` passed. All 44 default tests and 24 disposable PostgreSQL tests passed. Run `pnpm test:integration social` for only the chat, AI and mixed traffic suite. Automated tests use controlled provider responses and need no AI credentials.
+`pnpm check` and `pnpm build` passed. All 44 default tests and 24 disposable PostgreSQL tests passed. Run `pnpm test:integration social` for only the chat, AI and mixed traffic suite. Both default suites use controlled provider responses and need no AI credentials. Only the separate opt-in verification uses real inference.
 
 | 50 local WebSocket clients | Live receptions | Max latency | Longest tick interval |
 | --- | ---: | ---: | ---: |
 | Before chat and AI | 600 | 10 ms | 2,500 ms |
 | With commentary and the updated hub | 600 | 9 ms | 2,501 ms |
 | With six pending simulated AI requests at the first tick and four chat broadcasts | 150 | 6 ms | 2,499 ms |
+| Real Cloudflare moderation, including 300 receptions during inference | 600 | 8 ms | 2,502 ms |
 
 The 12-tick run checked delivery of the scored leaderboard to all 50 clients, ordering, reconnect and server restart. Latency starts just before the final database insert. The first tick during connection setup counts only toward ordering. The mixed test used three ticks after connection and also checked every chat delivery. Timings vary by machine. Repeat from outside the deployment network before claiming public performance.
 
 Isolated Brave sessions with a simulated provider verified signup, prediction locking and scoring, admin simulation, reload, cross-browser chat, escaped text, blocked messages, moderation outages, Ask, refusals and commentary. Layout checks passed at 320, 390 and 1,280 px.
+
+The [real provider checks](benchmark/README.md#runtime-verification-dec-25) used the production routes and adapters with disposable data. All six moderation examples passed in the focused run. We verified stored answers, a sample of commentary generation and refill, and a successful return to real moderation after a locally injected 429. Earlier runs hit intermittent provider failures. These results span multiple runs.
 
 ## Status
 
@@ -97,3 +111,4 @@ Isolated Brave sessions with a simulated provider verified signup, prediction lo
 - Dec 22 — Codex implemented authentication, role checks, over predictions and leaderboard updates. Tested both database lock orders, 16 concurrent duplicates, an injected settlement failure and a partial winning over. Separate headless Brave sessions verified signup, login, reload, admin simulation and a shared 10-point result.
 - Dec 25 — Codex implemented chat, the inference budget, commentary, Ask and frontend integration. Tests forced malformed output, timeout, quota exhaustion, pending moderation, failed inserts and invalid cached lines. An initial browser fixture accidentally matched its own moderation policy. Correcting the fixture to inspect the submitted value made the test meaningful.
 - Dec 25 — Cloudflare Gemma generated four candidate lines for each of ten delivery outcomes. Reviewed and edited the reusable lines, especially no-balls where some candidates wrongly credited extras to the batter. A separate synthetic check with the runtime prompts passed six moderation cases, four intent cases and four commentary pairs. These are small samples. See [benchmark notes](benchmark/README.md).
+- Dec 25 — Codex added a bounded Workers AI verifier. Review exposed an unstable cache refill order and the first passes hit interactive timeouts. Refills now follow delivery order. The interactive deadline increased from four to six seconds. Timeouts remain possible and chat fails closed. The final eight-call run passed after splitting out previously verified checks.

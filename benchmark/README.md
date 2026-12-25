@@ -61,3 +61,24 @@ Used the existing free account and synthetic data only. A one-off pass requested
 A separate check called the server adapter with the new prompts, synthetic inputs and a stubbed usage ledger. The six original moderation labels and four intent labels were correct, including the two refusals. All four commentary pairs passed full-clause validation for a no-ball, dot, four and wicket. These checks used the actual model. The automated PostgreSQL and browser suites use controlled inference responses. The original benchmark command still measures its original prompts.
 
 Mean reported neurons per runtime prompt were approximately 0.91 for moderation, 1.03 for intent and 1.54 for commentary. The 24 calls across the two passes used about 37.1 neurons. At the observed mean, adding a pair to all 222 keys would use about 342 neurons once, before failures or retries. No full online refill or sustained quota test was performed. The small samples cannot predict public accuracy, latency or consumption. Recheck in the deployment region.
+
+## Runtime verification, Dec 25
+
+Ran the application locally with Cloudflare Gemma, a disposable PostgreSQL 18 database, synthetic fan accounts and 50 native WebSocket clients. Used the existing free-account confirmation. The separate verifier in [tests/live-ai.ts](../tests/live-ai.ts) exercised the same routes, provider adapter, cache and clock as the app. It called the refill method a bounded number of times so it could keep the full background queue stopped. The browser check in the [README](../README.md) used simulated responses.
+
+| Run | Real attempts | Replies with usage | Reported neurons | Outcome |
+| --- | ---: | ---: | ---: | --- |
+| Initial | 11 | 10 | 11.8182 | Cache and opening questions passed. No provider response on an English insult. Chat returned 503. |
+| Repeat with timing diagnostics | 6 | 5 | 7.0909 | Cache passed again. A question exceeded 4 s. The stored answer remained correct via fallback. |
+| Interactive only | 7 | 6 | 5.7909 | Opening questions passed. The English insult exceeded 6 s and chat failed closed. |
+| Stream and recovery | 8 | 8 | 7.2818 | All six moderation labels, delivery timing, target, cooldown and real recovery passed. |
+
+The 29 reported replies total approximately **31.98 neurons** across 32 attempts. Three calls have unknown provider usage, including two confirmed timeouts. These figures exclude the earlier prompt screening. They come from the API response field `result.usage.neurons`. Account-wide billing and remaining quota were not independently measured.
+
+- **Moderation and delivery.** The final run allowed three cricket messages, including Hinglish criticism and aggressive sporting language. English and Hinglish personal abuse and an English threat returned 422. Only approved messages reached PostgreSQL and all 50 sockets. The six calls used 5.50 neurons. All 600 live ball receptions matched stored history. Half overlapped a successful provider request, measured from starting fetch until reading the response. Maximum latency was 8 ms both overall and during inference. Longest tick interval was 2,502 ms.
+- **Ask.** At delivery nine the stored score was 13/0 after 1.2 overs. Aarav and Dev tied on six bat runs. The previous over produced seven including the no-ball extra. The classifier correctly identified the supported questions, including Hinglish. A future winner question was refused locally. At delivery 32 the target was 45 with 41 needed. These checks used fixed expectations against the seeded match.
+- **Commentary.** Each of two passes generated pairs for the opening no-ball, free-hit dot and regular dot. Reloaded a new cache instance, verified the fourth delivery used a generated line, deliberately corrupted that pair in the disposable database and verified rejection, reviewed fallback, real refill and unchanged historical replay. Four calls consumed 6.0273 and 6.0818 neurons respectively. The full 222-key online refill remains untested.
+- **Failure and recovery.** Injected one 429 locally at the provider boundary. Chat returned 503 during cooldown, an uncached wickets question succeeded from stored data, refill paused and a ball still committed. After 61 seconds a real moderation call succeeded and all clients received the approved message. No upstream quota was intentionally exhausted.
+- **Accounting.** For the final eight successful replies, the application estimated 7.287 neurons against 7.2818 reported, about 0.07% higher due to rounding. The ledger separately retained 4.646 neurons for the injected 429. An unsuccessful call keeps its reservation as a safety margin. Its actual provider charge can be unknown.
+
+The longer deadline gives slow replies more time within the browser timeout. The later timeout shows that provider availability remains a limitation. Repeat only as needed with sufficient free headroom. See [opt-in commands](../README.md#optional-verification-with-real-inference).
