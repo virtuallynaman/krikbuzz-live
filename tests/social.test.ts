@@ -19,13 +19,20 @@ import {
   rotation,
 } from "../server/src/ai/commentary.ts";
 import { boundary } from "../server/src/db/matches.ts";
+import { startSimulator } from "../server/src/simulator.ts";
 import { fan } from "./fans.ts";
 
 const url = process.env.TEST_SOCIAL_URL;
 describe.skipIf(!url)("chat and AI", () => {
   const pool = database(url ?? "postgresql://127.0.0.1:1/unused");
   const infer = vi.fn<Infer>();
-  const { server, hub, step } = createApp(pool, randomBytes(32), infer);
+  const bank = new Commentary();
+  const { server, hub, step } = createApp(
+    pool,
+    randomBytes(32),
+    infer,
+    bank.select,
+  );
   let base: string, token: string, other: string;
   const chat = "/api/matches/demo/chat";
   const post = (path: string, body: unknown, auth?: string) =>
@@ -125,7 +132,7 @@ describe.skipIf(!url)("chat and AI", () => {
     }
   });
   it("fails closed on abuse, invalid responses, outages and insert failure", async () => {
-    const c = fan(base, 2);
+    const c = fan(base, (await boundary(pool, "demo"))!);
     try {
       await once(c.socket, "open");
       infer
@@ -266,7 +273,6 @@ describe.skipIf(!url)("chat and AI", () => {
   });
 
   it("keeps an entire reviewed rotation while generation stalls, rejects bad lines and reloads the cache", async () => {
-    const bank = new Commentary();
     await bank.load(pool);
     expect(
       (
@@ -317,4 +323,77 @@ describe.skipIf(!url)("chat and AI", () => {
     ).json();
     expect(balls).toEqual([ball]);
   });
+
+  it("keeps 50 clients current with six concurrent AI calls and chat broadcasts", async () => {
+    await bank.load(pool);
+    const since = (await boundary(pool, "demo"))!;
+    const clients = Array.from({ length: 50 }, () => fan(base, since));
+    const pending = Promise.withResolvers<void>();
+    const request = vi.fn<typeof fetch>(async (_, options) => {
+      const [message] = JSON.parse(String(options?.body)).messages;
+      await pending.promise;
+      const response = message.content.includes("Classify cricket chat")
+        ? { decision: "allow" }
+        : message.content.includes("Classify a cricket question")
+          ? { intent: "wickets" }
+          : { lines: ["invalid", "invalid"] };
+      return Response.json({ result: { response: JSON.stringify(response) } });
+    });
+    infer.mockImplementation(createInference(pool, config, request));
+    let stop: (() => void) | undefined;
+    try {
+      await Promise.all(clients.map((c) => once(c.socket, "open")));
+      const refill = bank.refill(pool, infer);
+      const question = post("/api/matches/demo/ask", {
+        question: "How many wickets have fallen?",
+      });
+      const posts = Promise.all(
+        Array.from({ length: 4 }, (_, i) => send("Shot " + i)),
+      );
+      await expect.poll(() => request.mock.calls.length).toBe(6);
+      stop = startSimulator(step);
+      await expect
+        .poll(() => clients.every((c) => c.events.length >= 1), {
+          timeout: 1000,
+          interval: 10,
+        })
+        .toBe(true);
+      pending.resolve();
+      await refill;
+      expect(await (await question).json()).toEqual({
+        answer: expect.stringContaining("wicket"),
+      });
+      expect((await posts).map((r) => r.status)).toEqual([201, 201, 201, 201]);
+      await expect
+        .poll(() => clients.every((c) => c.events.length >= 3), {
+          timeout: 6200,
+        })
+        .toBe(true);
+      const { balls } = await (
+        await fetch(base + "/api/matches/demo/balls?since=" + since)
+      ).json();
+      const messages = await history();
+      expect(messages).toHaveLength(4);
+      for (const c of clients) {
+        expect(c.events).toEqual(balls);
+        expect(c.chats.sort((a, b) => a.id - b.id)).toEqual(messages);
+      }
+      const delays = clients.flatMap((c) => c.latencies);
+      const maxIntervalMs = Math.max(
+        balls[2].recordedAt - balls[1].recordedAt,
+        balls[1].recordedAt - balls[0].recordedAt,
+      );
+      console.log({
+        mixedReceptions: delays.length,
+        maxMs: Math.max(...delays),
+        maxIntervalMs,
+      });
+      expect(Math.max(...delays)).toBeLessThan(1000);
+      expect(maxIntervalMs).toBeLessThanOrEqual(3000);
+    } finally {
+      pending.resolve();
+      stop?.();
+      for (const c of clients) c.socket.close();
+    }
+  }, 12000);
 });
