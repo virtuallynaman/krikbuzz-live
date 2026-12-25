@@ -1,6 +1,6 @@
 # Cricket AI feasibility check
 
-Offline by default. Run `pnpm benchmark` to list models and request counts. Only synthetic fixtures go to providers. Results stay under ignored `.local/benchmarks`. Cloudflare Gemma 4 26B is the provisional first integration choice.
+Offline by default. Run `pnpm benchmark` to list models and request counts. Only synthetic fixtures go to providers. Results stay under ignored `.local/benchmarks`. Cloudflare Gemma 4 26B is the integrated model. See the Dec 25 screening below.
 
 ## Eligibility checks on 22 December 2026
 
@@ -53,3 +53,11 @@ All four models were listed. Initial runs stopped after two transport failures. 
 | Gemma 4 31B | 0/4 | Four timeouts. |
 
 Start with Cloudflare Gemma for all three tasks to minimize operational complexity. Keep delivery generation asynchronous and cached. Recheck from the deployment region before treating these small, time-specific samples as representative.
+
+## Integration screening, Dec 25
+
+Used the existing free account and synthetic data only. A one-off pass requested four commentary candidates for each of ten scoring outcomes with Aarav batting and Raj bowling. Some no-ball phrasings assigned extras to the batter. Edited those and retained reviewed variants with player slots for the full rotation.
+
+A separate check called the server adapter with the new prompts, synthetic inputs and a stubbed usage ledger. The six original moderation labels and four intent labels were correct, including the two refusals. All four commentary pairs passed full-clause validation for a no-ball, dot, four and wicket. These checks used the actual model. The automated PostgreSQL and browser suites use controlled inference responses. The original benchmark command still measures its original prompts.
+
+Mean reported neurons per runtime prompt were approximately 0.91 for moderation, 1.03 for intent and 1.54 for commentary. The 24 calls across the two passes used about 37.1 neurons. At the observed mean, adding a pair to all 222 keys would use about 342 neurons once, before failures or retries. No full online refill or sustained quota test was performed. The small samples cannot predict public accuracy, latency or consumption. Recheck in the deployment region.

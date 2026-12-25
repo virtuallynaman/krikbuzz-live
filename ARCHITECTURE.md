@@ -7,7 +7,13 @@ flowchart LR
   Proxy --> Node[Express and ws]
   Node --> DB[(PostgreSQL)]
   Simulator --> Node
-  Node -. planned .-> AI[Inference provider]
+  Node --> Budget[AI budget]
+  Budget --> DB
+  Budget --> AI[Workers AI · Gemma 4 26B]
+  Simulator --> Cache[In-memory commentary]
+  Refill --> Cache
+  Refill --> Budget
+  Refill --> DB
 ```
 
 Vite supplies the development proxy. Production is planned as one Node process behind Caddy with a private PostgreSQL container. This keeps fan-out local while making the VM a single point of failure. Liveness is independent of database readiness.
@@ -19,7 +25,7 @@ Vite supplies the development proxy. Production is planned as one Node process b
 - `matches` owns the sequence counter and current game and innings pointer. Every loop uses the same public id, `demo`.
 - `games` records one two-innings contest and its outcome. `innings` holds the latest scoring state for each side, including batter positions, free hit, target and count of all deliveries.
 - `balls` stores the complete JSON event as sent, unique by match and sequence. The foreign key to innings uses generated game and innings columns. Indexed ordered reads support replay and game-specific queries. The primary key and event must agree. Events are append-only in the application.
-- Rosters live in TypeScript for this fixed demo. The eight-game rotation is deterministic from game id, innings and delivery count. Storing each delivery still matters for historical accuracy after code changes. Chat and AI storage will be migrated with those features.
+- Rosters live in TypeScript for this fixed demo. The eight-game rotation is deterministic from game id, innings and delivery count. Storing each delivery still matters for historical accuracy after code changes.
 
 ## Scoring and simulator
 
@@ -53,10 +59,38 @@ Register the socket in buffering mode before reading the committed upper bound. 
 
 The client starts just before the latest twelve deliveries. It advances its cursor only on a contiguous ball and reconnects from that cursor on a gap, close or ten seconds without data. It retains the current score during recovery. A full page reload fetches a fresh recent window. Replay is guaranteed by the stored history for a valid cursor, not by WebSocket transport alone.
 
-## Planned AI boundaries
+## Moderated chat
 
-Cloudflare Gemma 4 26B is the approved initial model for all three tasks. Recheck latency after deployment.
+Only authenticated users can post. The server gets the name and id from the account. Lock that user row, prune attempts at least ten seconds old and insert a timestamp only if fewer than five remain. Commit before inference. This rolling window survives restarts and races, bounds stored attempts to five per user and charges blocked attempts without storing their text.
 
-Generate multiple candidate lines from each scheduled delivery's cricket facts alone. Store vetted lines in PostgreSQL by canonical delivery facts and prompt version. Require coverage before adding a seeded game to the rotation. Persist the chosen variant per ball so replay is stable. Refill missing variants asynchronously and retain the last fully covered game for provider outages. Never wait on inference in the live delivery transaction.
+Send only the name and message as quoted data to Gemma. The only accepted result is a single decision, allow or block. A block returns 422. Invalid output, timeout, unavailable credentials and exhausted budgets fail closed with 503. Moderation is probabilistic. Banter, obfuscation, mixed languages and attempts to redirect the model can still cause mistakes.
 
-For questions, map user text to a supported intent and run parameterized queries. Format numbers from the resulting rows. Reject unsupported intents. For chat, rate-limit before classification and publish only approved messages.
+Insert approved text into `chat_messages` with a snapshot of the moderated name. Broadcast the database result after commit. Each socket checks the match and its send buffer. Chat can interleave with ball replay without changing its cursor. On reconnect the browser merges the latest 50 rows with live messages and POST responses by id and sorts newest first. Chat has no full replay guarantee. The table retains older rows. Decide on retention before a long-running deployment.
+
+## Inference budget
+
+One server-only adapter uses [Cloudflare Gemma 4 26B](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) for all tasks. No paid fallback or per-viewer generation. As checked Dec 25, [pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) lists 10,000 shared free neurons per UTC day and 9,091 / 27,273 neurons per million input / output tokens. The [default text generation limit](https://developers.cloudflare.com/workers-ai/platform/limits/) is 300 requests per minute.
+
+| Task | Daily local allowance in neurons | Completion token cap | HTTP timeout |
+| --- | ---: | ---: | ---: |
+| Chat moderation | 4,000 | 32 | 4 s |
+| Question classification | 2,500 | 32 | 4 s |
+| Commentary refill | 1,500 | 96 | 10 s |
+
+A PostgreSQL upsert reserves millineurons in `ai_usage` by UTC day and task before a request. Estimate one input token per UTF-8 byte plus 128 for framing and reserve the maximum completion. Reconcile against reported counts. Keep the reservation if the provider fails or usage is unknown. No transaction or connection waits on the provider. A restart preserves the daily counters. The server permits six calls in flight and 120 attempts per rolling minute in memory. A 401, 403 or 429 pauses calls for at least one minute and respects a longer numeric Retry-After. Interactive calls never retry automatically.
+
+The 2,000-neuron margin allows for estimation error and some other usage. These estimates cannot enforce account billing or see other databases, benchmarks or changes to pricing. Use only an unbilled free account and compare the dashboard with `SELECT day, task, attempts, millineurons / 1000.0 AS neurons FROM ai_usage ORDER BY day DESC, task;` before enabling public traffic.
+
+## Commentary without inference on the clock
+
+At one delivery per 2.5 seconds a fresh call for each would require 34,560 calls per day. The seeded rotation has 483 deliveries and only 222 distinct keys using bowler, batter, kind, bat runs and free-hit status. Other context is deliberately excluded. The server bundles reviewed Gemma variants with player slots for each scoring outcome, so all eight games are covered before the first connection. A rotation test checks every scheduled event across two cycles.
+
+At startup an independent task reproduces the schedule with the scoring engine and seeds the `commentary` table under a model and prompt version. It validates cached lines on load. With credentials, the worker asks Gemma to compose two further lines per missing key from interchangeable clauses derived from those facts. Check both full lines against the permitted combinations, including player roles, and reject duplicate or malformed pairs. This trades variety for a strict grounding guarantee. Rejected pairs keep the reviewed lines and can be revisited on restart. The worker waits three seconds between successes, backs off a minute on transport or budget failure and stops when the queue empties. Bump the version when changing the prompt or grammar.
+
+The live transaction only selects an in-memory line by sequence and adds the free-hit call when applicable. The complete line is stored in the ball event before publication. A later refill cannot change replay. Existing events recorded before commentary retain their original fields. The browser still shows their bowler and batter.
+
+## Ask the Match
+
+The public endpoint limits requests per IP. Review trusted proxy settings with the auth limiter. Check vocabulary and subject before sending a normalized question to the classifier. Accept only an enumerated intent consistent with that question. Refuse unsupported subjects and conflicting labels. If AI fails, use the same narrow local subject and vocabulary checks. A bounded in-memory cache holds up to 256 successful classifications. It contains no scores.
+
+A single parameterized SQL statement joins the active match to that game's stored events, ordered by sequence. This is a small snapshot for five-over innings. The server computes and renders the answer without model-generated SQL, numbers or prose. The top scorer spans both innings and counts bat runs alone, listing ties. The last completed over includes extras and can be from the preceding innings. A partial winning over does not qualify. Score, wickets and run rate refer to the current innings. Target and runs required use the chase state. The last delivery uses its stored outcome. No data, an unset target or no completed over gets an explicit explanation.
