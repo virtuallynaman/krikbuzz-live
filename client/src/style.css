@@ -167,3 +167,28 @@ input {
   flex: 1;
   padding-inline: 0.45rem;
 }
+.latest {
+  border-top: 1px solid #ffffff30;
+  margin: 1rem 0 0;
+  padding-top: 0.85rem;
+  min-height: 4rem;
+}
+.panel form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.panel .actions {
+  justify-content: space-between;
+}
+.panel [role="alert"] {
+  color: #ffbbb2;
+}
+.messages li {
+  display: block;
+  padding: 0.65rem 0;
+  overflow-wrap: anywhere;
+}
+.messages time {
+  color: #a3bac5;
+  font-size: 0.75rem;
+  margin-left: 0.4rem;
+}

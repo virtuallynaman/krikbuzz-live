@@ -1,3 +1,5 @@
+import type { Chat } from "../../server/src/chat.ts";
+export type { Chat };
 import type { Board } from "./api.ts";
 import type { Ball } from "../../server/src/db/matches.ts";
 export type { Ball };
@@ -7,6 +9,7 @@ export function follow(
   receive: (ball: Ball) => void,
   status: (label: string) => void,
   onBoard?: (board: Board) => void,
+  onChat?: (message: Chat) => void,
 ) {
   let last: number | undefined;
   let closed = false;
@@ -51,7 +54,13 @@ export function follow(
       ws.onmessage = ({ data }) => {
         if (closed || ws !== socket || ws.readyState !== WebSocket.OPEN) return;
         const ball = JSON.parse(data) as
-          Ball | (Board & { type: "leaderboard" });
+          | Ball
+          | (Board & { type: "leaderboard" })
+          | { type: "chat"; message: Chat };
+        if (ball.type === "chat") {
+          onChat?.(ball.message);
+          return;
+        }
         if (ball.type === "leaderboard") {
           onBoard?.(ball);
           return;
@@ -84,4 +93,10 @@ export function follow(
     clearTimeout(watchdog);
     socket?.close();
   };
+}
+
+// GET, POST and the socket can deliver the same message in any order.
+export function mergeChat(old: Chat[], incoming: Chat[]) {
+  const messages = new Map([...old, ...incoming].map((row) => [row.id, row]));
+  return [...messages.values()].sort((a, b) => b.id - a.id).slice(0, 50);
 }

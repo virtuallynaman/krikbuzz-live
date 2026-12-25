@@ -64,7 +64,7 @@ export function Account({
   return (
     <div className="access">
       <div className="account">
-        <span>Join the predictions</span>
+        <span>Join chat and predictions</span>
         <div className="actions">
           {(["login", "signup"] as const).map((m) => (
             <button
@@ -113,7 +113,8 @@ export function Account({
           </label>
           {mode === "signup" && (
             <small>
-              Use at least 8 characters. Your name appears on the leaderboard.
+              Use at least 8 characters. Your name is public in chat and on the
+              leaderboard.
             </small>
           )}
           {error && <p role="alert">{error}</p>}

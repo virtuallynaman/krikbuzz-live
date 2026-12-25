@@ -3,6 +3,7 @@ import { Predict, Leaderboard, Admin } from "./predictions.tsx";
 import { request, message, match, type Board } from "./api.ts";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Ask, FanChat, useChat } from "./social.tsx";
 import { follow, type Ball } from "./feed.ts";
 import "./style.css";
 
@@ -23,6 +24,7 @@ function MatchCentre() {
     );
   }
   const [status, setStatus] = useState("Connecting…");
+  const chat = useChat(status);
   const [feed, setFeed] = useState<Ball[]>([]);
   useEffect(
     () =>
@@ -36,8 +38,9 @@ function MatchCentre() {
           ),
         setStatus,
         updateBoard,
+        chat.receive,
       ),
-    [],
+    [chat.receive],
   );
   const latest = feed[0];
   useEffect(() => {
@@ -83,6 +86,11 @@ function MatchCentre() {
                     }[latest.result]}
               </p>
             )}
+            {latest.commentary && (
+              <p className="latest" aria-live="polite">
+                <b>{outcome(latest)}</b> · {latest.commentary}
+              </p>
+            )}
           </section>
           <div className="features">
             {session?.user.role === "admin" ? (
@@ -102,6 +110,15 @@ function MatchCentre() {
               error={error}
             />
           </div>
+          <div className="features">
+            <Ask key={latest.gameId} />
+            <FanChat
+              chat={chat}
+              live={status === "Live"}
+              token={session?.token}
+              key={session?.user.id ?? "guest"}
+            />
+          </div>
           <h2>Ball by ball</h2>
           <ol>
             {feed.map((b) => (
@@ -110,8 +127,11 @@ function MatchCentre() {
                   {b.over - 1}.{b.ball}
                 </span>
                 <span>
-                  {b.bowler} to {b.batter}
-                  {b.freeHit ? " · Free hit" : ""}
+                  {b.commentary ??
+                    b.bowler +
+                      " to " +
+                      b.batter +
+                      (b.freeHit ? " · Free hit" : "")}
                 </span>
                 <b>{outcome(b)}</b>
               </li>
