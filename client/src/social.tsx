@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { match, message, request } from "./api.ts";
 import { mergeChat, type Chat } from "./feed.ts";
+import { Icon } from "./icon.tsx";
 
 const chatPath = match + "/chat";
 export function useChat(status: string) {
@@ -32,14 +33,34 @@ export function useChat(status: string) {
   return { rows, receive, notice, retry: () => setRefresh((n) => n + 1) };
 }
 
+function Pending({ busy, children }: { busy: boolean; children: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) {
+      setSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), 2500);
+    return () => clearTimeout(timer);
+  }, [busy]);
+  return (
+    <p role="status">
+      {busy &&
+        (slow ? "Still working. This can take a few seconds…" : children)}
+    </p>
+  );
+}
+
 export function FanChat({
   chat,
   token,
   live,
+  login,
 }: {
   chat: ReturnType<typeof useChat>;
   token?: string;
   live: boolean;
+  login: () => void;
 }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -63,45 +84,59 @@ export function FanChat({
   }
   return (
     <section className="panel">
-      <h2>Fan chat</h2>
+      <div className="heading">
+        <h2>Fan chat</h2>
+        <span>Newest first</span>
+      </div>
       {token ? (
-        <form onSubmit={submit}>
-          <label>
-            Message
+        <>
+          <form onSubmit={submit} className="composer">
             <input
+              aria-label="Message"
               maxLength={280}
               placeholder="Cheer for your side"
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                setError("");
+              }}
               readOnly={busy}
               required
             />
-          </label>
-          <div className="actions">
-            <small>AI moderated · 5 per 10s</small>
             <button
               className="primary"
               disabled={busy || !live || !draft.trim()}
             >
-              {busy ? "Checking…" : "Send"}
+              Send
             </button>
-          </div>
-        </form>
+          </form>
+          <small>AI moderated · 5 attempts per 10 seconds</small>
+          <Pending busy={busy}>Checking your message…</Pending>
+        </>
       ) : (
-        <p>Sign in to send a message.</p>
+        <p>
+          <button className="link" onClick={login}>
+            Log in
+          </button>{" "}
+          to send a message.
+        </p>
       )}
       {error && <p role="alert">{error}</p>}
       {!live ? (
-        <p>Reconnecting to chat…</p>
+        <p>Chat will resume with live scores.</p>
       ) : chat.notice ? (
         <p role="status">
           {chat.notice}{" "}
           {chat.notice !== "Loading chat…" && (
-            <button onClick={chat.retry}>Retry</button>
+            <button className="link" onClick={chat.retry}>
+              Retry
+            </button>
           )}
         </p>
       ) : (
-        !chat.rows.length && <p>No messages yet. Start the conversation.</p>
+        !chat.rows.length && (
+          <p className="empty">No messages yet. Start the conversation.</p>
+        )
       )}
       <ol
         className="messages"
@@ -126,24 +161,24 @@ export function FanChat({
   );
 }
 
-export function Ask() {
+export function Ask({ gameId, live }: { gameId: number; live: boolean }) {
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState("");
+  const [answer, setAnswer] = useState<{ game: number; text: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function ask(text: string) {
-    if (!text.trim() || busy) return;
+    if (!text.trim() || busy || !live) return;
     setQuestion(text);
     setBusy(true);
     setError("");
-    setAnswer("");
+    setAnswer(undefined);
     try {
       const data = await request<{ answer: string }>(
         match + "/ask",
         undefined,
         { question: text.trim() },
       );
-      setAnswer(data.answer);
+      setAnswer({ game: gameId, text: data.answer });
     } catch (e) {
       setError(message(e));
     } finally {
@@ -151,48 +186,60 @@ export function Ask() {
     }
   }
   return (
-    <section className="panel">
-      <h2>Ask the match</h2>
-      <div className="choices">
-        <button disabled={busy} onClick={() => ask("Who is the top scorer?")}>
+    <section className="panel ask">
+      <h2>
+        <Icon name="ask" />
+        Ask the Match
+      </h2>
+      <p>Answers from this game’s deliveries.</p>
+      <div className="prompts">
+        <button
+          disabled={busy || !live}
+          onClick={() => ask("Who is the top scorer?")}
+        >
           Top scorer
         </button>
         <button
-          disabled={busy}
+          disabled={busy || !live}
           onClick={() => ask("How many runs in the last over?")}
         >
           Last over
         </button>
       </div>
       <form
+        className="composer"
         onSubmit={(e) => {
           e.preventDefault();
           void ask(question);
         }}
       >
-        <label>
-          Question
-          <input
-            maxLength={240}
-            placeholder="What’s the target?"
-            value={question}
-            onChange={(e) => {
-              setQuestion(e.target.value);
-              setAnswer("");
-              setError("");
-            }}
-            readOnly={busy}
-            required
-          />
-        </label>
-        <div className="actions">
-          <small>From this game’s deliveries</small>
-          <button className="primary" disabled={busy || !question.trim()}>
-            Ask
-          </button>
-        </div>
+        <input
+          aria-label="Question"
+          maxLength={240}
+          placeholder="What’s the target?"
+          value={question}
+          onChange={(e) => {
+            setQuestion(e.target.value);
+            setAnswer(undefined);
+            setError("");
+          }}
+          readOnly={busy}
+          required
+        />
+        <button
+          className="primary"
+          disabled={!live || busy || !question.trim()}
+        >
+          Ask
+        </button>
       </form>
-      <p role="status">{busy ? "Checking match data…" : answer}</p>
+      <Pending busy={busy}>Checking match data…</Pending>
+      <p className="answer" role="status">
+        {answer &&
+          (answer.game === gameId
+            ? answer.text
+            : "A new game has started. Ask again for the latest answer.")}
+      </p>
       {error && <p role="alert">{error}</p>}
     </section>
   );

@@ -1,41 +1,57 @@
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
 import { Account, useAccount } from "./account.tsx";
 import { Predict, Leaderboard, Admin } from "./predictions.tsx";
 import { request, message, match, type Board } from "./api.ts";
-import { useEffect, useState } from "react";
-import { createRoot } from "react-dom/client";
 import { Ask, FanChat, useChat } from "./social.tsx";
 import { follow, type Ball } from "./feed.ts";
+import { addBall } from "./match.ts";
+import { Scoreboard, Commentary } from "./scoreboard.tsx";
+import { Icon } from "./icon.tsx";
 import "./style.css";
 
-function outcome(b: Ball) {
-  if (b.wicket) return "Wicket";
-  if (b.kind === "wide") return "Wide";
-  if (b.kind === "noBall") return "No-ball · " + b.runs;
-  return b.runs === 0 ? "Dot" : b.runs === 1 ? "1 run" : b.runs + " runs";
-}
+const views = [
+  ["feed", "Feed", "Commentary"],
+  ["predict", "Predict", "Predictions"],
+  ["ranks", "Ranks", "Leaderboard"],
+  ["chat", "Chat", "Fan chat"],
+  ["ask", "Ask", "Ask the Match"],
+] as const;
+type View = (typeof views)[number][0];
+
 function MatchCentre() {
   const account = useAccount();
   const session = account.session;
   const [board, setBoard] = useState<Board>();
   const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
   function updateBoard(incoming: Board) {
     setBoard((old) =>
       !old || incoming.throughSeq >= old.throughSeq ? incoming : old,
     );
+    setError("");
   }
   const [status, setStatus] = useState("Connecting…");
+  const live = status === "Live";
   const chat = useChat(status);
   const [feed, setFeed] = useState<Ball[]>([]);
+  const [view, setView] = useState<View>("feed");
+  const [wide, setWide] = useState(
+    () => matchMedia("(min-width: 56rem)").matches,
+  );
+  useEffect(() => {
+    const media = matchMedia("(min-width: 56rem)");
+    function resize() {
+      setWide(media.matches);
+    }
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, []);
   useEffect(
     () =>
       follow(
         location.origin,
-        (ball) =>
-          setFeed((old) =>
-            old[0]?.gameId === ball.gameId
-              ? [ball, ...old.slice(0, 11)]
-              : [ball],
-          ),
+        (ball) => setFeed((old) => addBall(old, ball)),
         setStatus,
         updateBoard,
         chat.receive,
@@ -44,104 +60,110 @@ function MatchCentre() {
   );
   const latest = feed[0];
   useEffect(() => {
-    if (status !== "Live") return;
+    if (!live) return;
+    let active = true;
+    setError("");
     request<Board>(match + "/leaderboard")
-      .then(updateBoard)
-      .catch((e) => setError(message(e)));
-  }, [status, latest?.gameId]);
+      .then((data) => {
+        if (active) updateBoard(data);
+      })
+      .catch((e) => {
+        if (active) setError(message(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [live, latest?.gameId, refresh]);
   const visible = board?.gameId === latest?.gameId ? board : undefined;
+  const admin = session?.user.role === "admin";
+  const selected =
+    wide && (view === "predict" || view === "ask") ? "feed" : view;
   return (
-    <main>
-      <header>
-        <span>
-          Krikbuzz <em>Live</em>
-        </span>
-        <small role="status">{status}</small>
-      </header>
-      <Account account={account} />
-      {latest ? (
-        <>
-          <section aria-label="Scoreboard">
-            <small>DEMO · INNINGS {latest.innings} / 2</small>
-            <h1>{latest.battingTeam}</h1>
-            <div className="score">
-              <strong>
-                {latest.score.runs}/{latest.score.wickets}
-              </strong>
-              <span>
-                {latest.score.overs} overs
-                <br />
-                Run rate {latest.score.runRate.toFixed(2)}
-              </span>
-            </div>
-            {latest.target !== null && (
-              <p>
-                Target {latest.target}{" "}
-                {latest.result &&
-                  " · " +
-                    {
-                      chased: "Target reached",
-                      tie: "Match tied",
-                      defended: "Target defended",
-                    }[latest.result]}
-              </p>
-            )}
-            {latest.commentary && (
-              <p className="latest" aria-live="polite">
-                <b>{outcome(latest)}</b> · {latest.commentary}
-              </p>
-            )}
-          </section>
-          <div className="features">
-            {session?.user.role === "admin" ? (
-              <Admin token={session.token} />
-            ) : (
-              <Predict
-                key={session?.user.id ?? "guest"}
-                ball={latest}
-                session={session}
-                live={status === "Live"}
-                throughSeq={visible?.throughSeq}
-              />
-            )}
-            <Leaderboard
-              board={visible}
-              userId={session?.user.id}
-              error={error}
-            />
-          </div>
-          <div className="features">
-            <Ask key={latest.gameId} />
-            <FanChat
-              chat={chat}
-              live={status === "Live"}
-              token={session?.token}
-              key={session?.user.id ?? "guest"}
-            />
-          </div>
-          <h2>Ball by ball</h2>
-          <ol>
-            {feed.map((b) => (
-              <li key={b.seq}>
-                <span>
-                  {b.over - 1}.{b.ball}
-                </span>
-                <span>
-                  {b.commentary ??
-                    b.bowler +
-                      " to " +
-                      b.batter +
-                      (b.freeHit ? " · Free hit" : "")}
-                </span>
-                <b>{outcome(b)}</b>
-              </li>
-            ))}
-          </ol>
-        </>
-      ) : (
-        <p>Waiting for the first delivery…</p>
+    <>
+      {latest && (
+        <a href="#sections" className="skip">
+          Skip to match sections
+        </a>
       )}
-    </main>
+      <header>
+        <div className="wrap top">
+          <div className="logo">
+            <img src="/ball.svg" width="40" height="30" alt="" />
+            Krikbuzz <em>Live</em>
+          </div>
+          <Account account={account} offline={status === "Offline"} />
+        </div>
+      </header>
+      <main>
+        <Scoreboard feed={feed} status={status} />
+        {latest && (
+          <div className="wrap layout">
+            <nav id="sections" aria-label="Match sections" tabIndex={-1}>
+              {views.map(([id, short, name]) => {
+                if (wide && (id === "predict" || id === "ask")) return null;
+                const label = admin && id === "predict" ? "Admin" : short;
+                return (
+                  <button
+                    key={id}
+                    aria-pressed={selected === id}
+                    aria-controls={id}
+                    onClick={() => setView(id)}
+                  >
+                    <Icon name={id} />
+                    {wide ? name : label}
+                    {!wide && label !== "Admin" && (
+                      <span className="sr"> · {name}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="primary-view">
+              <div id="feed" hidden={selected !== "feed"}>
+                <Commentary feed={feed} />
+              </div>
+              <div id="ranks" hidden={selected !== "ranks"}>
+                <Leaderboard
+                  board={visible}
+                  userId={session?.user.id}
+                  error={error}
+                  retry={() => setRefresh((n) => n + 1)}
+                  live={live}
+                />
+              </div>
+              <div id="chat" hidden={selected !== "chat"}>
+                <FanChat
+                  chat={chat}
+                  live={live}
+                  token={session?.token}
+                  key={session?.user.id ?? "guest"}
+                  login={() => account.open()}
+                />
+              </div>
+            </div>
+            <div className="side">
+              <div id="predict" hidden={!wide && selected !== "predict"}>
+                {admin ? (
+                  <Admin token={session.token} live={live} />
+                ) : (
+                  <Predict
+                    key={session?.user.id ?? "guest"}
+                    ball={latest}
+                    session={session}
+                    live={live}
+                    throughSeq={visible?.throughSeq}
+                    login={() => account.open()}
+                  />
+                )}
+              </div>
+              <div id="ask" hidden={!wide && selected !== "ask"}>
+                <Ask gameId={latest.gameId} live={live} />
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+    </>
   );
 }
 createRoot(document.getElementById("root")!).render(<MatchCentre />);

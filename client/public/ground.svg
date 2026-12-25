@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 300" preserveAspectRatio="none">
+ <style>
+   @media(max-width: 900px) {
+    #lamp { transform:translate(125px,66px) scale(1.35,.78) }
+    #far { display:none }
+   }
+   @media(max-width: 575px) {
+    #lamp { transform:translate(125px,66px) scale(1.65,.52) }
+    #stands { opacity:.58 }
+   }
+ </style>
+ <defs>
+  <linearGradient id="sky" x2="0" y2="1">
+   <stop stop-color="#081b39"/><stop offset=".75" stop-color="#20549d"/><stop offset="1" stop-color="#5a7bc1"/>
+  </linearGradient>
+  <linearGradient id="shade">
+   <stop stop-color="#051937" stop-opacity=".1"/><stop offset=".32" stop-color="#091e40" stop-opacity=".96"/>
+   <stop offset=".5" stop-color="#081b39"/><stop offset=".68" stop-color="#091e40" stop-opacity=".96"/><stop offset="1" stop-color="#051937" stop-opacity=".1"/>
+  </linearGradient>
+  <radialGradient id="glow">
+   <stop stop-color="#eefcff"/><stop offset=".24" stop-color="#80c8ff" stop-opacity=".6"/><stop offset="1" stop-color="#5e96fd" stop-opacity="0"/>
+  </radialGradient>
+  <pattern id="bulbs" width="8" height="7" patternUnits="userSpaceOnUse">
+   <rect x="1" y="1" width="6" height="5" rx="1.5" fill="#d5f1ff"/>
+  </pattern>
+  <pattern id="seats" width="66" height="16" patternUnits="userSpaceOnUse">
+   <path stroke="#6797e1" stroke-width="2.2" stroke-dasharray="2 3 5 8 4 5 7 5" d="M0 2h66M2 9h65"/>
+   <path stroke="#365796" stroke-width="3" stroke-dasharray="3 9 6 6 1 3" d="M0 6h66M8 12h58"/>
+   <path stroke="#c2eaff" stroke-width="2" stroke-dasharray="2 17 3 21 1 14" d="M3 3h62M12 14h54"/>
+  </pattern>
+  <g id="light">
+   <path d="M-7 8h14l5 190h-24Z" fill="#0c254d"/>
+   <path d="m-6 22 12 18-12 18 13 18-14 18 15 18-16 18" stroke="#426399" stroke-width="2" fill="none"/>
+   <g transform="rotate(13)">
+    <rect x="-44" y="-16" width="88" height="33" rx="2" fill="#132b55"/>
+    <rect x="-40" y="-14" width="80" height="28" fill="url(#bulbs)"/>
+   </g>
+   <ellipse rx="150" ry="109" fill="url(#glow)" opacity=".74"/>
+  </g>
+  <g id="stand">
+   <use id="lamp" href="#light" transform="translate(125 66)"/>
+   <use id="far" href="#light" transform="translate(400 161) scale(.53)"/>
+   <g id="stands">
+   <path d="M0 80Q148 196 662 231v69H0Z" fill="#081c3c"/>
+   <path d="M0 79Q148 195 662 230" stroke="#486fa7" stroke-width="5" fill="none"/>
+   <path d="M0 86Q148 202 662 237" stroke="#345682" stroke-width="5" stroke-dasharray="3 14" fill="none"/>
+   <path d="M0 138Q160 236 662 244v56H0Z" fill="url(#seats)" opacity=".66"/>
+   <path d="M0 173Q175 262 662 261M0 250Q220 312 662 295" stroke="#0a2344" stroke-width="18" fill="none"/>
+   <path d="M0 168Q175 257 662 256M0 245Q220 307 662 290" stroke="#3c6ab2" stroke-width="4" fill="none"/>
+   <path d="M0 170Q175 259 662 258" stroke="#a8d2ff" stroke-width="2" stroke-dasharray="40 3" fill="none"/>
+   <path d="M0 266Q200 318 662 300H0Z" fill="#061734"/>
+    </g>
+ </g>
+ </defs>
+ <path fill="url(#sky)" d="M0 0h1440v300H0z"/>
+ <use href="#stand"/><use href="#stand" transform="translate(1440) scale(-1 1)"/>
+ <path fill="url(#shade)" d="M0 0h1440v300H0z"/>
+</svg>

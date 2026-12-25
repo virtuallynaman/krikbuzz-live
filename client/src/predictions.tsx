@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { match, message, request, type Prediction, type Board } from "./api.ts";
 import type { Session } from "./account.tsx";
 import type { Ball } from "./feed.ts";
+import { Icon } from "./icon.tsx";
 import {
   nextOver,
   buckets,
   type Bucket,
 } from "../../server/src/cricket/predictions.ts";
 
-export function Admin({ token }: { token: string }) {
+export function Admin({ token, live }: { token: string; live: boolean }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   async function advance() {
@@ -27,12 +28,13 @@ export function Admin({ token }: { token: string }) {
     }
   }
   return (
-    <div className="panel">
-      <button onClick={advance} disabled={busy}>
+    <section className="panel">
+      <h2>Admin controls</h2>
+      <button className="primary" onClick={advance} disabled={busy || !live}>
         Simulate one ball
-      </button>{" "}
-      <small role="status">{notice}</small>
-    </div>
+      </button>
+      <p role="status">{busy ? "Adding delivery…" : notice}</p>
+    </section>
   );
 }
 
@@ -41,32 +43,44 @@ export function Predict({
   session,
   live,
   throughSeq,
+  login,
 }: {
   ball: Ball;
   session?: Session;
   live: boolean;
   throughSeq?: number;
+  login: () => void;
 }) {
   const { gameId, innings, over } = nextOver(ball);
   const [picks, setPicks] = useState<Prediction[]>([]);
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(!!session);
+  const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const token = session?.token;
   useEffect(() => {
-    if (!token) return;
+    if (!token || !live) return;
     let active = true;
+    setLoadError("");
+    setLoading(true);
     request<{ predictions: Prediction[] }>(match + "/predictions", token)
       .then(({ predictions }) => {
         if (active) setPicks(predictions);
       })
       .catch((e) => {
-        if (active) setError(message(e));
+        if (active) setLoadError(message(e));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
   }, [token, throughSeq, refresh, live]);
+  useEffect(() => {
+    setError("");
+  }, [gameId, innings, over]);
   const current = picks.find(
     (p) => p.gameId === gameId && p.innings === innings && p.over === over,
   );
@@ -93,17 +107,26 @@ export function Predict({
     }
   }
   return (
-    <section className="panel">
-      <small>
-        {gameId !== ball.gameId ? "NEXT GAME · " : ""}INNINGS {innings} · OVER{" "}
+    <section className="panel prediction">
+      <h2>
+        <Icon name="predict" />
+        Predict the runs
+      </h2>
+      <p className="next">
+        {gameId !== ball.gameId ? "Next game · " : ""}Innings {innings} · Over{" "}
         {over}
-      </small>
-      <h2>Predict the runs</h2>
-      <div className="choices">
+      </p>
+      <div
+        className="choices"
+        role="group"
+        aria-label={"Runs in innings " + innings + ", over " + over}
+      >
         {buckets.map((b) => (
           <button
             key={b}
-            disabled={!live || busy || !!current || !token}
+            disabled={
+              !live || busy || loading || !!current || !token || !!loadError
+            }
             aria-pressed={current?.bucket === b}
             onClick={() => choose(b)}
           >
@@ -112,25 +135,50 @@ export function Predict({
         ))}
       </div>
       <p role="status">
-        {!token
-          ? "Sign in to predict."
-          : current
-            ? "Your pick is locked in."
-            : !live
-              ? "Waiting for live scores…"
-              : "10 points for a hit, 3 for the adjacent bucket."}
+        {!live ? (
+          "Waiting for live scores…"
+        ) : busy ? (
+          "Saving prediction…"
+        ) : loading ? (
+          "Checking your picks…"
+        ) : loadError ? null : current ? (
+          "Your pick is locked in."
+        ) : !token ? (
+          <>
+            <button className="link" onClick={login}>
+              Log in
+            </button>{" "}
+            to predict and earn points.
+          </>
+        ) : (
+          "Pick once before the over starts."
+        )}
       </p>
+      <small>10 pts for a hit · 3 pts for the adjacent range</small>
       {previous && (
-        <small>
-          Over {previous.over} · {previous.bucket} ·{" "}
+        <p className="pick" role="status">
+          Innings {previous.innings} · Over {previous.over} · {previous.bucket}{" "}
+          ·{" "}
           {previous.voided
             ? "Not played"
             : previous.points === null
               ? "In play"
               : previous.overRuns + " runs · +" + previous.points + " pts"}
-        </small>
+        </p>
       )}
       {error && <p role="alert">{error}</p>}
+      {loadError && (
+        <p role="alert">
+          {loadError}{" "}
+          <button
+            className="link"
+            disabled={!live}
+            onClick={() => setRefresh((n) => n + 1)}
+          >
+            Retry
+          </button>
+        </p>
+      )}
     </section>
   );
 }
@@ -138,22 +186,46 @@ export function Leaderboard({
   board,
   userId,
   error,
+  retry,
+  live,
 }: {
   board?: Board;
   userId?: string;
   error: string;
+  retry: () => void;
+  live: boolean;
 }) {
   return (
     <section className="panel">
-      <h2>Leaderboard</h2>
+      <div className="heading">
+        <h2>Leaderboard</h2>
+        <span>This game</span>
+      </div>
+      {error && (
+        <p role="alert">
+          {error}{" "}
+          <button className="link" disabled={!live} onClick={retry}>
+            Retry
+          </button>
+        </p>
+      )}
       {!board ? (
-        <p>{error || "Loading scores…"}</p>
+        !error && (
+          <p role="status">
+            {live ? "Loading scores…" : "Waiting for live scores…"}
+          </p>
+        )
       ) : board.leaderboard.length === 0 ? (
-        <p>No scored predictions this game.</p>
+        <p className="empty">
+          No scores yet. Rankings appear when a predicted over ends.
+        </p>
       ) : (
-        <ol>
+        <ol className="rankings" aria-label="Fan rankings">
           {board.leaderboard.map((row, i) => (
-            <li key={row.userId}>
+            <li
+              key={row.userId}
+              className={row.userId === userId ? "mine" : ""}
+            >
               <span>{i + 1}</span>
               <span>
                 {row.name}
