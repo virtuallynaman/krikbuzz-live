@@ -13,6 +13,11 @@ import {
 import { createApp } from "../server/src/app.ts";
 import { createInference, type Infer } from "../server/src/ai/provider.ts";
 import { database, migrate } from "../server/src/db/database.ts";
+import {
+  Commentary,
+  offlineLine,
+  rotation,
+} from "../server/src/ai/commentary.ts";
 import { boundary } from "../server/src/db/matches.ts";
 import { fan } from "./fans.ts";
 
@@ -258,5 +263,58 @@ describe.skipIf(!url)("chat and AI", () => {
     expect(await ask(top)).toEqual({
       answer: "Aarav leads this game with 2 runs.",
     });
+  });
+
+  it("keeps an entire reviewed rotation while generation stalls, rejects bad lines and reloads the cache", async () => {
+    const bank = new Commentary();
+    await bank.load(pool);
+    expect(
+      (
+        await pool.query(
+          "SELECT * FROM commentary WHERE cardinality(reviewed)>=2",
+        )
+      ).rowCount,
+    ).toBe(222);
+    const [event, next] = rotation().values();
+    const before = bank.select(event, 2);
+    expect(before).toBe(offlineLine(event, 2));
+    const pending = Promise.withResolvers<unknown>();
+    const refilling = bank.refill(pool, () => pending.promise);
+    const ball = await step();
+    expect(ball.commentary).toContain(ball.batter);
+    expect(bank.select(event, 2)).toBe(before);
+    pending.resolve({
+      lines: [
+        "Raj to Aarav, a no-ball, one extra",
+        "Aarav faces Raj, one extra for a no-ball.",
+      ],
+    });
+    await refilling;
+    expect(bank.select(event, 2)).toBe("Raj to Aarav, a no-ball, one extra.");
+    const restarted = new Commentary();
+    await restarted.load(pool);
+    expect(restarted.select(event, 2)).toBe(bank.select(event, 2));
+    await expect(
+      restarted.refill(pool, async () => {
+        throw Error("provider down");
+      }),
+    ).rejects.toThrow();
+    expect(restarted.select(next, 2)).toBe(offlineLine(next, 2));
+    await restarted.refill(pool, async () => ({
+      lines: ["Made up", "999 runs"],
+    }));
+    expect(
+      (await pool.query("SELECT * FROM commentary WHERE generated IS NOT NULL"))
+        .rowCount,
+    ).toBe(1);
+    await pool.query(
+      "UPDATE commentary SET generated=ARRAY['999','fake'] WHERE generated IS NOT NULL",
+    );
+    await restarted.load(pool);
+    expect(restarted.select(event, 2)).toBe(before);
+    const { balls } = await (
+      await fetch(base + "/api/matches/demo/balls?since=" + (ball.seq - 1))
+    ).json();
+    expect(balls).toEqual([ball]);
   });
 });

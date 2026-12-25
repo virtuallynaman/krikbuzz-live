@@ -1,3 +1,4 @@
+import type { SelectLine } from "./ai/commentary.ts";
 import { registerAsk } from "./ai/ask.ts";
 import { registerChat } from "./chat.ts";
 import type { Infer } from "./ai/provider.ts";
@@ -29,6 +30,7 @@ export function createApp(
   infer: Infer = async () => {
     throw Error("AI disabled");
   },
+  select?: SelectLine,
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -95,6 +97,7 @@ export function createApp(
       // A failed commit can have an unknown outcome. Reconnect from the last applied cursor.
       for (const ws of hub.clients) ws.close(1011, "Reconnect for recovery");
     },
+    select,
   );
   app.post(
     "/api/matches/:id/simulate",

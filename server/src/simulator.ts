@@ -1,3 +1,4 @@
+import type { SelectLine } from "./ai/commentary.ts";
 import { leaderboard, type Board } from "./db/predictions.ts";
 import { recordBall, type Ball } from "./db/matches.ts";
 import type { Database } from "./db/database.ts";
@@ -9,12 +10,13 @@ export function createStepper(
   publish: (ball: Ball) => void,
   publishBoard: (board: Board) => void,
   onFailure: () => void,
+  select?: SelectLine,
 ) {
   let currentGame: number | undefined;
   let tail = Promise.resolve();
   return () => {
     const work = tail.then(async () => {
-      const ball = await recordBall(pool);
+      const ball = await recordBall(pool, select);
       publish(ball);
       if (
         ball.gameId !== currentGame ||

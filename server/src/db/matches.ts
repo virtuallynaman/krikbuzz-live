@@ -1,3 +1,4 @@
+import { offlineLine, type SelectLine } from "../ai/commentary.ts";
 import { settle } from "./predictions.ts";
 import { advance, type Position } from "../cricket/demo.ts";
 import { teams, oversPerInnings } from "../cricket/score.ts";
@@ -9,9 +10,13 @@ export type Ball = ReturnType<typeof advance>["event"] & {
   seq: number;
   gameId: number;
   recordedAt: number;
+  commentary?: string; // Absent on pre-Phase 4 events.
 };
 
-export async function recordBall(pool: Database): Promise<Ball> {
+export async function recordBall(
+  pool: Database,
+  select: SelectLine = offlineLine,
+): Promise<Ball> {
   return transaction(pool, async (client) => {
     const {
       rows: [match],
@@ -61,6 +66,7 @@ export async function recordBall(pool: Database): Promise<Ball> {
       matchId: "demo",
       seq,
       gameId,
+      commentary: select(event, seq),
       recordedAt: Date.now(),
       ...event,
     };

@@ -1,3 +1,4 @@
+import { Commentary, startRefill } from "./ai/commentary.ts";
 import { cloudflare, createInference } from "./ai/provider.ts";
 import { createApp } from "./app.ts";
 import { database, migrate } from "./db/database.ts";
@@ -14,7 +15,16 @@ try {
 const config = cloudflare(process.env);
 if (!config) console.warn("Workers AI disabled. Chat posting unavailable.");
 const infer = createInference(pool, config);
-const { server, hub, step } = createApp(pool, undefined, infer);
+const bank = new Commentary();
+const { server, hub, step } = createApp(pool, undefined, infer, bank.select);
+let stopRefill: (() => void) | undefined;
+let closing = false;
+void bank
+  .load(pool)
+  .then(() => {
+    if (config && !closing) stopRefill = startRefill(bank, pool, infer);
+  })
+  .catch(() => console.warn("Serving bundled commentary. Cache unavailable."));
 const port = Number(process.env.PORT ?? 3000);
 let stop: (() => void) | undefined;
 server.listen(port, process.env.HOST ?? "127.0.0.1", () => {
@@ -24,6 +34,8 @@ server.listen(port, process.env.HOST ?? "127.0.0.1", () => {
   stop = startSimulator(step);
 });
 function shutdown() {
+  closing = true;
+  stopRefill?.();
   stop?.();
   for (const client of hub.clients) client.terminate();
   server.close(() => void pool.end());
