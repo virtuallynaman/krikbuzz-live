@@ -13,6 +13,7 @@ import {
 import { createApp } from "../server/src/app.ts";
 import { createInference, type Infer } from "../server/src/ai/provider.ts";
 import { database, migrate } from "../server/src/db/database.ts";
+import { boundary } from "../server/src/db/matches.ts";
 import { fan } from "./fans.ts";
 
 const url = process.env.TEST_SOCIAL_URL;
@@ -209,5 +210,53 @@ describe.skipIf(!url)("chat and AI", () => {
       (await pool.query("SELECT millineurons FROM ai_usage")).rows[0]
         .millineurons,
     ).toBeGreaterThan(12000);
+  });
+
+  it("answers from one current-game snapshot, caching intent only across deliveries and loops", async () => {
+    const path = "/api/matches/demo/ask";
+    const ask = async (question: string) =>
+      (await post(path, { question })).json();
+    expect((await post(path, { question: "  " })).status).toBe(400);
+    expect(
+      (await post(path, { question: "score", intent: "target" })).status,
+    ).toBe(400);
+    expect(
+      (await post("/api/matches/other/ask", { question: "score" })).status,
+    ).toBe(404);
+    expect(await ask("Who won last year's tournament?")).toEqual({
+      answer: expect.stringContaining("I can only"),
+    });
+    expect(infer).not.toHaveBeenCalled();
+    async function advanceTo(n: number) {
+      for (let i = (await boundary(pool, "demo"))!; i < n; i++) await step();
+    }
+    const top = "Who is the top scorer?";
+    await advanceTo(7);
+    infer.mockResolvedValueOnce({ intent: "top_scorer" });
+    expect(await ask(top)).toEqual({
+      answer: "Aarav leads this game with 6 runs.",
+    });
+    await advanceTo(9);
+    expect(await ask(top)).toEqual({
+      answer: "Aarav and Dev lead this game with 6 runs each.",
+    });
+    expect(infer).toHaveBeenCalledTimes(1);
+    infer.mockResolvedValueOnce({ intent: "last_over" });
+    expect(await ask("Pichhle over mein kitne run bane?")).toEqual({
+      answer: "Mumbai Mavericks scored 7 runs in over 1 of innings 1.",
+    });
+    infer.mockResolvedValueOnce({ intent: "current_score", answer: "999" });
+    expect(await ask("What's the score?")).toEqual({
+      answer: "Mumbai Mavericks are 13/0 after 1.2 overs.",
+    });
+    await advanceTo(32);
+    infer.mockRejectedValueOnce(Error("quota"));
+    expect(await ask("What is the target?")).toEqual({
+      answer: "Target 45. Bengaluru Blazers need 41 more to win.",
+    });
+    await advanceTo(63);
+    expect(await ask(top)).toEqual({
+      answer: "Aarav leads this game with 2 runs.",
+    });
   });
 });

@@ -1,3 +1,4 @@
+import { registerAsk } from "./ai/ask.ts";
 import { registerChat } from "./chat.ts";
 import type { Infer } from "./ai/provider.ts";
 import { registerPredictions } from "./prediction-routes.ts";
@@ -80,6 +81,7 @@ export function createApp(
   app.use(express.json({ limit: "8kb" }));
   const authenticate = registerAuth(app, pool, key);
   registerPredictions(app, pool, authenticate);
+  registerAsk(app, pool, infer);
   registerChat(app, pool, authenticate, infer, (message) => {
     for (const stream of streams.values()) stream.chat(message);
   });
