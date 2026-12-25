@@ -1,3 +1,4 @@
+import type { Chat } from "./chat.ts";
 import type { Board } from "./db/predictions.ts";
 import { setTimeout as wait } from "node:timers/promises";
 import { WebSocket } from "ws";
@@ -15,7 +16,9 @@ export class Stream {
   private cursor: number | undefined;
   private pending: Ball[] | null;
   private socket: Transport;
-  constructor(socket: Transport, since?: number) {
+  private matchId: string;
+  constructor(socket: Transport, since?: number, matchId = "demo") {
+    this.matchId = matchId;
     this.socket = socket;
     this.cursor = since;
     this.pending = since === undefined ? null : [];
@@ -35,6 +38,17 @@ export class Stream {
     }
     this.socket.send(JSON.stringify(ball));
     this.cursor = ball.seq;
+  }
+  chat(message: Chat) {
+    // Chat is independent of ball replay and has its own recent-history endpoint.
+    if (
+      message.matchId !== this.matchId ||
+      this.socket.readyState !== WebSocket.OPEN
+    )
+      return;
+    if (this.socket.bufferedAmount > 1024 * 1024)
+      return this.socket.terminate();
+    this.socket.send(JSON.stringify({ type: "chat", message }));
   }
   board(board: Board) {
     if (this.pending) {

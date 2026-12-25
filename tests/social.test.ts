@@ -1,0 +1,213 @@
+/// <reference lib="es2024.promise" />
+import { once } from "node:events";
+import { randomBytes } from "node:crypto";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { createApp } from "../server/src/app.ts";
+import { createInference, type Infer } from "../server/src/ai/provider.ts";
+import { database, migrate } from "../server/src/db/database.ts";
+import { fan } from "./fans.ts";
+
+const url = process.env.TEST_SOCIAL_URL;
+describe.skipIf(!url)("chat and AI", () => {
+  const pool = database(url ?? "postgresql://127.0.0.1:1/unused");
+  const infer = vi.fn<Infer>();
+  const { server, hub, step } = createApp(pool, randomBytes(32), infer);
+  let base: string, token: string, other: string;
+  const chat = "/api/matches/demo/chat";
+  const post = (path: string, body: unknown, auth?: string) =>
+    fetch(base + path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(auth ? { Authorization: "Bearer " + auth } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  const send = (text: string, auth = token) => post(chat, { text }, auth);
+  const history = async () =>
+    (await (await fetch(base + chat)).json()).messages;
+  beforeAll(async () => {
+    await migrate(pool);
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const a = server.address();
+    if (!a || typeof a === "string") throw Error();
+    base = "http://127.0.0.1:" + a.port;
+    const signup = async (name: string) =>
+      (
+        await (
+          await post("/api/auth/signup", {
+            name,
+            email: name + "@example.org",
+            password: randomBytes(12).toString("hex"),
+          })
+        ).json()
+      ).token;
+    token = await signup("Fan");
+    other = await signup("Peer");
+  });
+  afterAll(async () => {
+    for (const ws of hub.clients) ws.terminate();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await pool.end();
+  });
+  beforeEach(async () => {
+    infer.mockReset().mockResolvedValue({ decision: "allow" });
+    await pool.query("TRUNCATE chat_attempts,chat_messages,ai_usage");
+  });
+  it("rejects spoofing, invalid text and unauthenticated posts before inference", async () => {
+    expect((await post(chat, { text: "test" })).status).toBe(401);
+    expect(
+      (await post("/api/matches/fake/chat", { text: "test" }, token)).status,
+    ).toBe(404);
+    expect((await fetch(base + "/api/matches/fake/chat")).status).toBe(404);
+    for (const body of [
+      { text: " " },
+      { text: "test", name: "Fake" },
+      { text: 42 },
+      { text: "a\nb" },
+      { text: "x".repeat(281) },
+    ])
+      expect((await post(chat, body, token)).status).toBe(400);
+    expect(infer).not.toHaveBeenCalled();
+    expect(await history()).toEqual([]);
+  });
+  it("moderates without blocking deliveries and publishes committed chat to both clients", async () => {
+    const clients = [fan(base, 0), fan(base, 0)];
+    const pending = Promise.withResolvers<unknown>();
+    infer.mockReturnValueOnce(pending.promise);
+    try {
+      await Promise.all(clients.map((c) => once(c.socket, "open")));
+      const request = send("  Bhai kya bakwaas bowling hai, six maar!  ");
+      await expect.poll(() => infer.mock.calls.length).toBe(1);
+      expect(infer).toHaveBeenCalledWith(
+        "chat",
+        expect.stringContaining('"name":"Fan"'),
+      );
+      const first = await step();
+      expect(await history()).toEqual([]);
+      for (const c of clients) expect(c.chats).toEqual([]);
+      pending.resolve({ decision: "allow" });
+      const response = await request;
+      expect(response.status).toBe(201);
+      const { message } = await response.json();
+      expect(message).toEqual({
+        id: expect.any(Number),
+        matchId: "demo",
+        name: "Fan",
+        text: "Bhai kya bakwaas bowling hai, six maar!",
+        sentAt: expect.any(String),
+      });
+      expect(await history()).toEqual([message]);
+      const second = await step();
+      for (const c of clients) {
+        await expect.poll(() => c.events.length).toBe(2);
+        expect(c.events).toEqual([first, second]);
+        expect(c.chats).toEqual([message]);
+      }
+    } finally {
+      pending.resolve({ decision: "block" });
+      for (const c of clients) c.socket.close();
+    }
+  });
+  it("fails closed on abuse, invalid responses, outages and insert failure", async () => {
+    const c = fan(base, 2);
+    try {
+      await once(c.socket, "open");
+      infer
+        .mockResolvedValueOnce({ decision: "block" })
+        .mockResolvedValueOnce({ decision: "allow", extra: true })
+        .mockResolvedValueOnce("allow")
+        .mockRejectedValueOnce(Error("timeout"));
+      expect((await send("Tu chutiya hai, chup kar saale")).status).toBe(422);
+      for (let i = 0; i < 3; i++) expect((await send("Test")).status).toBe(503);
+      await pool.query(
+        "ALTER TABLE chat_messages ADD CONSTRAINT deny CHECK(false)",
+      );
+      try {
+        expect((await send("Test")).status).toBe(503);
+      } finally {
+        await pool.query("ALTER TABLE chat_messages DROP CONSTRAINT deny");
+      }
+      expect((await send("Another")).status).toBe(429);
+      expect(await history()).toEqual([]);
+      expect(c.chats).toEqual([]);
+    } finally {
+      c.socket.close();
+    }
+  });
+  it("admits five of twelve concurrent attempts per account and slides one slot at a time", async () => {
+    const statuses = (
+      await Promise.all(
+        Array.from({ length: 12 }, () =>
+          send("Run him out, destroy those stumps!"),
+        ),
+      )
+    ).map((r) => r.status);
+    expect(statuses.filter((s) => s === 201)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(7);
+    expect(infer).toHaveBeenCalledTimes(5);
+    await pool.query(
+      "UPDATE chat_attempts SET attempted_at=now()-interval '11 seconds' WHERE ctid=(SELECT ctid FROM chat_attempts ORDER BY attempted_at LIMIT 1)",
+    );
+    expect((await send("Ok")).status).toBe(201);
+    expect((await send("Wait")).status).toBe(429);
+    expect((await send("Hello", other)).status).toBe(201);
+    expect(await history()).toHaveLength(7);
+  });
+  const config = { account: "a".repeat(32), token: "test" };
+  it("reserves daily capacity atomically across restarts and keeps tasks separate", async () => {
+    const request = vi.fn(async () =>
+      Response.json({
+        success: true,
+        result: {
+          choices: [{ message: { content: '{"decision":"allow"}' } }],
+          usage: { prompt_tokens: 100, completion_tokens: 10 },
+        },
+      }),
+    );
+    await pool.query(
+      "INSERT INTO ai_usage VALUES ((now() AT TIME ZONE 'UTC')::date,'chat',1,3997000)",
+    );
+    const results = await Promise.allSettled(
+      Array.from({ length: 5 }, () =>
+        createInference(pool, config, request)("chat", "ok"),
+      ),
+    );
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(
+      (await pool.query("SELECT attempts,millineurons FROM ai_usage")).rows,
+    ).toEqual([{ attempts: 2, millineurons: 3998182 }]);
+    await createInference(pool, config, request)("ask", "test");
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+  it("retains failed reservations, limits in-flight calls and pauses after upstream 429", async () => {
+    const pending = Promise.withResolvers<void>();
+    const request = vi.fn(async () => {
+      await pending.promise;
+      return new Response(null, { status: 429 });
+    });
+    const ai = createInference(pool, config, request);
+    const jobs = Promise.allSettled(
+      Array.from({ length: 6 }, () => ai("chat", "test")),
+    );
+    await expect(ai("chat", "test")).rejects.toThrow("unavailable");
+    pending.resolve();
+    expect((await jobs).every((r) => r.status === "rejected")).toBe(true);
+    await expect(ai("ask", "test")).rejects.toThrow("unavailable");
+    expect(request).toHaveBeenCalledTimes(6);
+    expect(
+      (await pool.query("SELECT millineurons FROM ai_usage")).rows[0]
+        .millineurons,
+    ).toBeGreaterThan(12000);
+  });
+});

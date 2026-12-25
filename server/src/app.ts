@@ -1,3 +1,5 @@
+import { registerChat } from "./chat.ts";
+import type { Infer } from "./ai/provider.ts";
 import { registerPredictions } from "./prediction-routes.ts";
 import { registerAuth, role, signingKey } from "./auth.ts";
 import { createStepper } from "./simulator.ts";
@@ -23,6 +25,9 @@ const subscription = z.object({
 export function createApp(
   pool: Database,
   key = signingKey(process.env.JWT_SECRET),
+  infer: Infer = async () => {
+    throw Error("AI disabled");
+  },
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -75,6 +80,9 @@ export function createApp(
   app.use(express.json({ limit: "8kb" }));
   const authenticate = registerAuth(app, pool, key);
   registerPredictions(app, pool, authenticate);
+  registerChat(app, pool, authenticate, infer, (message) => {
+    for (const stream of streams.values()) stream.chat(message);
+  });
   const step = createStepper(
     pool,
     publish,
@@ -144,7 +152,7 @@ export function createApp(
         streams.delete(ws);
         waitingForPong.delete(ws);
       });
-      const stream = new Stream(ws, since);
+      const stream = new Stream(ws, since, matchId);
       // Register synchronously, before reading the committed watermark.
       streams.set(ws, stream);
       if (since !== undefined) {

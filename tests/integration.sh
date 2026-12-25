@@ -15,8 +15,12 @@ address=$("${compose[@]}" port db 5432)
 export TEST_DATABASE_URL="postgresql://krikbuzz:$POSTGRES_PASSWORD@$address/krikbuzz"
  "${compose[@]}" exec -T db createdb -U krikbuzz features
 export TEST_FEATURES_URL="postgresql://krikbuzz:$POSTGRES_PASSWORD@$address/features"
-if [[ "${1:-}" == "features" ]]; then
+"${compose[@]}" exec -T db createdb -U krikbuzz social
+export TEST_SOCIAL_URL="postgresql://krikbuzz:$POSTGRES_PASSWORD@$address/social"
+if [[ "${1:-}" == "social" ]]; then
+  pnpm exec vitest run --reporter=verbose tests/social.test.ts
+elif [[ "${1:-}" == "features" ]]; then
   pnpm exec vitest run --reporter=verbose tests/features.test.ts
 else
-  pnpm exec vitest run --reporter=verbose tests/features.test.ts tests/matches.test.ts
+  pnpm exec vitest run --reporter=verbose tests/features.test.ts tests/matches.test.ts tests/social.test.ts
 fi

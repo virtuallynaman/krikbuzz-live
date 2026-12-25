@@ -77,3 +77,22 @@ it("sends only the newest board after the replay and buffered deliveries", async
     ball(13),
   ]);
 });
+
+it("isolates chat by match and leaves the replay cursor untouched", async () => {
+  const { stream, messages } = client();
+  const message = {
+    matchId: "demo",
+    name: "Test",
+    text: "Six!",
+    sentAt: "now",
+    id: 1,
+  };
+  stream.chat({ ...message, matchId: "other" });
+  stream.chat(message);
+  await stream.replay(
+    (async function* () {
+      yield ball(11);
+    })(),
+  );
+  expect(messages).toEqual([{ type: "chat", message }, ball(11)]);
+});
