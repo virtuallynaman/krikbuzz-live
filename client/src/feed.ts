@@ -13,12 +13,14 @@ export function follow(
 ) {
   let last: number | undefined;
   let closed = false;
+  let offline = typeof window !== "undefined" && !window.navigator.onLine;
+  let lookup: AbortController | undefined;
   let socket: WebSocket | undefined;
   let retry: ReturnType<typeof setTimeout>;
   let watchdog: ReturnType<typeof setTimeout>;
   let delay = 500;
   function reconnect() {
-    if (closed) return;
+    if (closed || offline) return;
     clearTimeout(watchdog);
     status("Reconnecting…");
     retry = setTimeout(connect, delay);
@@ -27,20 +29,29 @@ export function follow(
   async function connect() {
     try {
       if (last === undefined) {
+        const controller = new AbortController();
+        lookup = controller;
         const res = await fetch(origin + "/api/matches", {
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(5000),
+          ]),
         });
         if (!res.ok) throw Error();
         const data = await res.json();
+        if (controller.signal.aborted) return;
         const match = data.matches.find((m: { id: string }) => m.id === "demo");
         if (!Number.isSafeInteger(match?.lastSeq)) throw Error();
         last = Math.max(0, match.lastSeq - 12);
       }
-      if (closed) return;
+      if (closed || offline) return;
       const ws = new WebSocket(
         origin.replace(/^http/, "ws") + "/ws?matchId=demo&since=" + last,
       );
       socket = ws;
+      ws.onopen = () => {
+        if (ws === socket && last === 0) status("Waiting");
+      };
       function watch() {
         clearTimeout(watchdog);
         watchdog = setTimeout(() => {
@@ -82,16 +93,43 @@ export function follow(
         if (code === 1008) last = undefined;
         reconnect();
       };
-    } catch {
-      reconnect();
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError"))
+        reconnect();
     }
   }
-  void connect();
-  return () => {
-    closed = true;
+  function disconnect() {
+    offline = true;
+    status("Offline");
+    stop();
+  }
+  function resume() {
+    if (!offline) return;
+    offline = false;
+    delay = 500;
+    status("Reconnecting…");
+    void connect();
+  }
+  function stop() {
+    lookup?.abort();
     clearTimeout(retry);
     clearTimeout(watchdog);
     socket?.close();
+    socket = undefined;
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("offline", disconnect);
+    window.addEventListener("online", resume);
+  }
+  if (offline) status("Offline");
+  else void connect();
+  return () => {
+    closed = true;
+    stop();
+    if (typeof window !== "undefined") {
+      window.removeEventListener("offline", disconnect);
+      window.removeEventListener("online", resume);
+    }
   };
 }
 
