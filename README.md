@@ -1,6 +1,13 @@
 # Krikbuzz Live
 
-Mobile cricket match centre in development. Follow the demo with commentary, predict the next over, watch the leaderboard, chat and ask questions. No live link or test accounts yet.
+Follow a live five-over cricket simulation with ball-by-ball commentary, predictions, a leaderboard, fan chat and grounded match questions. The mandatory features are implemented locally. Public deployment and live verification are pending. No shared test accounts yet.
+
+## Using the match centre
+
+- The batting side appears first. The scoreboard tracks legal overs, run rate, the current over and the chase. W means wicket, Wd means wide and Nb means no-ball. A number before Nb counts bat runs. The over total includes extras.
+- On phones and tablets, use Feed, Predict, Ranks, Chat and Ask. On wider screens predictions and Ask stay alongside the other sections. An admin sees simulation controls in place of predictions.
+- Tab to the skip link or section buttons. Enter or Space selects a section. Escape closes the account dialog. Chat and Ask keep drafts when switching sections.
+- When connectivity drops, leave the tab open. The last score stays visible, live actions pause and the browser catches up automatically. Reloading requires a connection.
 
 ## Local setup
 
@@ -73,7 +80,7 @@ Ask about the current game in up to 240 characters, with a limit of 30 requests 
 
 ## Local verification on Dec 25
 
-`pnpm check` and `pnpm build` passed. All 44 default tests and 24 disposable PostgreSQL tests passed. Run `pnpm test:integration social` for only the chat, AI and mixed traffic suite. Both default suites use controlled provider responses and need no AI credentials. Only the separate opt-in verification uses real inference.
+`pnpm check` and `pnpm build` passed. All 46 default tests and 24 disposable PostgreSQL tests passed. Run `pnpm test:integration social` for only the chat, AI and mixed traffic suite. Both default suites use controlled provider responses and need no AI credentials. Only the separate opt-in verification uses real inference.
 
 | 50 local WebSocket clients | Live receptions | Max latency | Longest tick interval |
 | --- | ---: | ---: | ---: |
@@ -81,10 +88,14 @@ Ask about the current game in up to 240 characters, with a limit of 30 requests 
 | With commentary and the updated hub | 600 | 9 ms | 2,501 ms |
 | With six pending simulated AI requests at the first tick and four chat broadcasts | 150 | 6 ms | 2,499 ms |
 | Real Cloudflare moderation, including 300 receptions during inference | 600 | 8 ms | 2,502 ms |
+| Phase 5 regression | 600 | 15 ms | 2,502 ms |
+| Phase 5 with six simulated AI requests and chat | 150 | 19 ms | 2,525 ms |
 
 The 12-tick run checked delivery of the scored leaderboard to all 50 clients, ordering, reconnect and server restart. Latency starts just before the final database insert. The first tick during connection setup counts only toward ordering. The mixed test used three ticks after connection and also checked every chat delivery. Timings vary by machine. Repeat from outside the deployment network before claiming public performance.
 
-Isolated Brave sessions with a simulated provider verified signup, prediction locking and scoring, admin simulation, reload, cross-browser chat, escaped text, blocked messages, moderation outages, Ask, refusals and commentary. Layout checks passed at 320, 390 and 1,280 px.
+Playwright drove two isolated Brave sessions against the built client, local API, PostgreSQL and a simulated provider. Checks covered signup, login, prediction locking across reload, scoring, admin simulation, cross-browser chat, escaping, moderation failures, rate limits, slow responses, Ask, refusals and catch-up after going offline.
+
+Separate browser fixtures checked all sections at 13 widths from 320 to 1,440 px, including the layout breakpoint, long text, loading, empty views, failed requests, retries, keyboard selection and dialog focus. Seven sampled axe-core scans reported no violations. Physical devices, other browser engines and spoken screen-reader output remain unverified.
 
 The [real provider checks](benchmark/README.md#runtime-verification-dec-25) used the production routes and adapters with disposable data. All six moderation examples passed in the focused run. We verified stored answers, a sample of commentary generation and refill, and a successful return to real moderation after a locally injected 429. Earlier runs hit intermittent provider failures. These results span multiple runs.
 
@@ -100,7 +111,7 @@ The [real provider checks](benchmark/README.md#runtime-verification-dec-25) used
 | Prediction locking, settlement and live leaderboard | Race, rollback, rollover and browser checks passed | Pending |
 | Fan chat, rolling limit and moderation | PostgreSQL, socket and browser checks passed | Pending |
 | Commentary and Ask the Match | Rotation, grounding, failure and browser checks passed | Pending |
-| Mobile UX and accessibility | Initial checks only, full review pending | Pending |
+| Mobile UX and accessibility | Responsive, keyboard, connection and automated accessibility checks passed | Pending |
 | Bonus features | Pending | Pending |
 
 ## AI usage log
@@ -112,3 +123,4 @@ The [real provider checks](benchmark/README.md#runtime-verification-dec-25) used
 - Dec 25 — Codex implemented chat, the inference budget, commentary, Ask and frontend integration. Tests forced malformed output, timeout, quota exhaustion, pending moderation, failed inserts and invalid cached lines. An initial browser fixture accidentally matched its own moderation policy. Correcting the fixture to inspect the submitted value made the test meaningful.
 - Dec 25 — Cloudflare Gemma generated four candidate lines for each of ten delivery outcomes. Reviewed and edited the reusable lines, especially no-balls where some candidates wrongly credited extras to the batter. A separate synthetic check with the runtime prompts passed six moderation cases, four intent cases and four commentary pairs. These are small samples. See [benchmark notes](benchmark/README.md).
 - Dec 25 — Codex added a bounded Workers AI verifier. Review exposed an unstable cache refill order and the first passes hit interactive timeouts. Refills now follow delivery order. The interactive deadline increased from four to six seconds. Timeouts remain possible and chat fails closed. The final eight-call run passed after splitting out previously verified checks.
+- Dec 25 — Codex built the responsive match centre and original SVG artwork. A 500-delivery test checked over totals, legal balls and game changes. Reviewing screenshots exposed a wrapped Ask button and cropped floodlights. Fixed both and added browser checks for control wrapping. Local browser tests used controlled AI replies and consumed no provider quota.

@@ -59,6 +59,16 @@ Register the socket in buffering mode before reading the committed upper bound. 
 
 The client starts just before the latest twelve deliveries. It advances its cursor only on a contiguous ball and reconnects from that cursor on a gap, close or ten seconds without data. It retains the current score during recovery. A full page reload fetches a fresh recent window. Replay is guaranteed by the stored history for a valid cursor, not by WebSocket transport alone.
 
+## Match centre
+
+React keeps one match subscription above all sections. At widths below 56 rem the user selects one of five views. At wider widths predictions and Ask share a side column alongside commentary, rankings or chat. Inactive views stay mounted but hidden, keeping their forms intact and out of the keyboard order. The browser handles focus containment and Escape through a native account dialog. A short polite update announces the latest outcome and score in the commentary view. The entire delivery list would be noisy at a 2.5-second cadence.
+
+The scoreboard reads the committed event. The client subtracts legal balls from the innings limit to calculate balls left, then divides runs needed by remaining balls and multiplies by six for the required rate. A result replaces the chase equation when play ends. The first innings total equals the target minus one. A recent replay can omit the first innings wicket count, so the UI displays that side’s runs alone. The over strip counts extras in team runs and leaves a delivery slot open for a wide or no-ball. It omits the total if the recent window may have cut off part of the over.
+
+Browser offline events cancel the initial lookup or close the socket and pause retries. Coming online resumes from the in-memory cursor. The next contiguous delivery restores live controls. A network failure without a browser event still uses the socket watchdog and retry path. A full offline reload and offline writes are unsupported. Account restoration keeps the token available for retry after a temporary failure and clears it on a 401.
+
+Chat and Ask display progress immediately and a longer wait message after 2.5 seconds. Failed submissions keep the draft. The client never automatically resends a post. A timeout can occur after a server commit. Check chat history or the refreshed picks before retrying. An answer from an earlier game is marked stale when the loop changes.
+
 ## Moderated chat
 
 Only authenticated users can post. The server gets the name and id from the account. Lock that user row, prune attempts at least ten seconds old and insert a timestamp only if fewer than five remain. Commit before inference. This rolling window survives restarts and races, bounds stored attempts to five per user and charges blocked attempts without storing their text.
