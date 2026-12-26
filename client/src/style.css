@@ -604,16 +604,29 @@ time {
   color: var(--action);
   border-color: var(--action);
 }
-.choices button:disabled {
+.choices button:disabled:not([aria-pressed="true"]) {
   background: var(--soft);
   color: var(--muted);
   border: 1px solid var(--line);
 }
 .choices button[aria-pressed="true"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
   background: var(--action);
   border-color: var(--action);
   color: var(--on-action);
   opacity: 1;
+}
+.choices svg {
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 3;
+}
+.prediction strong {
+  color: var(--action);
+  white-space: nowrap;
 }
 .prompts button {
   background: var(--soft);

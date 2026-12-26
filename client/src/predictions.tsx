@@ -3,11 +3,8 @@ import { match, message, request, type Prediction, type Board } from "./api.ts";
 import type { Session } from "./account.tsx";
 import type { Ball } from "./feed.ts";
 import { Icon } from "./icon.tsx";
-import {
-  nextOver,
-  buckets,
-  type Bucket,
-} from "../../server/src/cricket/predictions.ts";
+import { predictionWindow } from "./match.ts";
+import { buckets, type Bucket } from "../../server/src/cricket/predictions.ts";
 
 export function Admin({ token, live }: { token: string; live: boolean }) {
   const [busy, setBusy] = useState(false);
@@ -51,8 +48,11 @@ export function Predict({
   throughSeq?: number;
   login: () => void;
 }) {
-  const { gameId, innings, over } = nextOver(ball);
   const [picks, setPicks] = useState<Prediction[]>([]);
+  const { gameId, innings, over, current, previous } = predictionWindow(
+    ball,
+    picks,
+  );
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(!!session);
@@ -60,13 +60,20 @@ export function Predict({
   const [error, setError] = useState("");
   const token = session?.token;
   useEffect(() => {
-    if (!token || !live) return;
+    if (!token) return;
+    // Recheck after reconnect or submission. Routine leaderboard refreshes
+    // update points in the background without disabling a new over's choices.
+    if (!live || busy) {
+      setLoading(true);
+      return;
+    }
     let active = true;
-    setLoadError("");
-    setLoading(true);
     request<{ predictions: Prediction[] }>(match + "/predictions", token)
       .then(({ predictions }) => {
-        if (active) setPicks(predictions);
+        if (active) {
+          setPicks(predictions);
+          setLoadError("");
+        }
       })
       .catch((e) => {
         if (active) setLoadError(message(e));
@@ -77,16 +84,10 @@ export function Predict({
     return () => {
       active = false;
     };
-  }, [token, throughSeq, refresh, live]);
+  }, [token, throughSeq, refresh, live, busy]);
   useEffect(() => {
     setError("");
   }, [gameId, innings, over]);
-  const current = picks.find(
-    (p) => p.gameId === gameId && p.innings === innings && p.over === over,
-  );
-  const previous = picks
-    .filter((p) => p.gameId === ball.gameId && p !== current)
-    .at(-1);
   async function choose(bucket: Bucket) {
     if (!token || busy || current) return;
     setBusy(true);
@@ -103,7 +104,6 @@ export function Predict({
       setError(message(e));
     } finally {
       setBusy(false);
-      setRefresh((r) => r + 1);
     }
   }
   return (
@@ -130,20 +130,23 @@ export function Predict({
             aria-pressed={current?.bucket === b}
             onClick={() => choose(b)}
           >
+            {current?.bucket === b && <Icon name="check" />}
             {b}
           </button>
         ))}
       </div>
-      <p role="status">
-        {!live ? (
+      <p role="status" aria-atomic="true">
+        {current ? (
+          <>
+            Your pick is locked in · <strong>{current.bucket} runs</strong>
+          </>
+        ) : !live ? (
           "Waiting for live scores…"
         ) : busy ? (
           "Saving prediction…"
         ) : loading ? (
           "Checking your picks…"
-        ) : loadError ? null : current ? (
-          "Your pick is locked in."
-        ) : !token ? (
+        ) : loadError ? null : !token ? (
           <>
             <button className="link" onClick={login}>
               Log in
@@ -166,14 +169,18 @@ export function Predict({
               : previous.overRuns + " runs · +" + previous.points + " pts"}
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && !current && <p role="alert">{error}</p>}
       {loadError && (
         <p role="alert">
           {loadError}{" "}
           <button
             className="link"
             disabled={!live}
-            onClick={() => setRefresh((n) => n + 1)}
+            onClick={() => {
+              setLoadError("");
+              setLoading(true);
+              setRefresh((n) => n + 1);
+            }}
           >
             Retry
           </button>

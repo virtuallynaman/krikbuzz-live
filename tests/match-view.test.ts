@@ -4,6 +4,7 @@ import {
   addBall,
   outcome,
   overSummary,
+  predictionWindow,
   situation,
 } from "../client/src/match.ts";
 import type { Ball } from "../client/src/feed.ts";
@@ -62,4 +63,52 @@ it("shows the actual margin or tie when play stops", () => {
   expect(situation({ ...ball, result: "chased", target: target - 2 })).toBe(
     "Blazers won by 10 wickets",
   );
+});
+
+it("locks only the confirmed game, innings and over and advances on the first delivery", () => {
+  const last = { gameId: 4, innings: 2, over: 3, inningsEnded: false };
+  const pick = {
+    gameId: 4,
+    innings: 2,
+    over: 4,
+    bucket: "11+" as const,
+    points: null,
+    overRuns: null,
+    voided: false,
+  };
+  const history = [
+    { ...pick, gameId: 3, bucket: "0-5" as const },
+    { ...pick, innings: 1 },
+  ];
+  expect(predictionWindow(last, history).current).toBeUndefined();
+  const restored = [...history, pick];
+  expect(predictionWindow(last, restored).current).toEqual(pick);
+  expect(predictionWindow({ ...last, over: 4 }, restored)).toMatchObject({
+    over: 5,
+    current: undefined,
+    previous: pick,
+  });
+});
+
+it("keeps a confirmed opening pick across the change of innings or game until play starts", () => {
+  const last = { gameId: 4, innings: 1, over: 5, inningsEnded: false };
+  const pick = {
+    gameId: 4,
+    innings: 2,
+    over: 1,
+    bucket: "6-10" as const,
+    points: null,
+    overRuns: null,
+    voided: false,
+  };
+  const next = { ...pick, gameId: 5, innings: 1, bucket: "0-5" as const };
+  expect(predictionWindow(last, [pick]).current).toEqual(pick);
+  const chase = { ...last, innings: 2 };
+  expect(predictionWindow(chase, [pick, next]).current).toEqual(next);
+  expect(
+    predictionWindow({ ...chase, over: 3, inningsEnded: true }, [next]).current,
+  ).toEqual(next);
+  expect(
+    predictionWindow({ ...last, gameId: 5, over: 1 }, [next]),
+  ).toMatchObject({ over: 2, current: undefined, previous: next });
 });

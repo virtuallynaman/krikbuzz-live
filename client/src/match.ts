@@ -1,3 +1,5 @@
+import type { Prediction } from "./api.ts";
+import { nextOver } from "../../server/src/cricket/predictions.ts";
 import type { Ball } from "./feed.ts";
 import { oversPerInnings, teams } from "../../server/src/cricket/score.ts";
 
@@ -59,4 +61,22 @@ export function overSummary(feed: Ball[]) {
     pending: 6 - bowled,
     runs: complete ? balls.reduce((sum, b) => sum + b.runs, 0) : null,
   };
+}
+
+// A prediction is immutable. Only a confirmed pick for the open window locks the controls.
+export function predictionWindow(
+  ball: Pick<Ball, "gameId" | "innings" | "over" | "inningsEnded">,
+  picks: Prediction[],
+) {
+  const target = nextOver(ball);
+  const current = picks.find(
+    (p) =>
+      p.gameId === target.gameId &&
+      p.innings === target.innings &&
+      p.over === target.over,
+  );
+  const previous = picks.findLast(
+    (p) => p.gameId === ball.gameId && p !== current,
+  );
+  return { ...target, current, previous };
 }
