@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Follow a live five-over cricket simulation with ball-by-ball commentary, predictions, a leaderboard, fan chat and grounded match questions. The mandatory features are implemented locally. Public deployment and live verification are pending. No shared test accounts yet.
+Follow a live five-over cricket simulation with ball-by-ball commentary, predictions, a leaderboard, fan chat and grounded match questions. The mandatory features are implemented locally. Public deployment and live verification are pending. Use a fresh fan account for testing.
 
 ## Using the match centre
 
@@ -28,6 +28,10 @@ Run `pnpm check`, `pnpm test` and `pnpm build`. The default tests use loopback w
 
 Run `pnpm test:integration` from the root with Bash, OpenSSL and Docker Compose available. It builds the server, starts a disposable PostgreSQL 18 database on a random loopback port, exercises the real API and WebSocket streams, then removes its test volume. Allow about a minute. This needs no AI credentials.
 
+## Production preparation
+
+Follow [DEPLOYMENT.md](DEPLOYMENT.md) for the production template, DNS, single-host Compose setup, smoke checks, backup and recovery. Use `.env.production.example` separately from the local template. The production stack serves the compiled client and proxies the same API paths and native socket through Caddy. Run `bash tests/production.sh` for a disposable local TLS rehearsal with no AI calls. Run `bash deploy/package.sh` to package committed source after verification. No public result is claimed.
+
 ## Enable AI locally
 
 The app starts without AI credentials. Every new delivery has a reviewed commentary line and supported questions have a local fallback. **Sending chat needs moderation** and returns 503 when AI is unavailable. Read access remains open.
@@ -46,6 +50,10 @@ Use an unbilled account with free quota remaining. Create a private configuratio
 - Append `--benchmark-env` to use only the Cloudflare configuration from a private `.env.benchmark` for this test. This option does not change normal server startup or write credentials to disk.
 
 The verifier prints aggregate usage, timings and statuses. It stops on missing usage, an HTTP error or a transport failure. After a single moderation timeout it checks that the message was withheld, continues with the remaining cases and reports an incomplete run. A second timeout stops the run. No requests start after 25 reported neurons. A request already in flight can exceed that threshold. Each run has a fresh local ledger. Check the account dashboard before repeating, since a timed-out request may still cost neurons. Ordinary tests never contact the provider.
+
+## Test logins
+
+Read scores, rankings, chat and Ask as a guest. To test a fan, choose **Sign up**, use a unique synthetic address such as `fan-<random>@example.org` with the placeholder replaced, and set a fresh password. Sign out and log in with those values. No verification email or shared password is needed. A fan receives 403 on the simulation endpoint. Use the local admin procedure below to test a successful simulation. A private deployment administrator can demonstrate this separately. Do not reuse real passwords or post private details.
 
 ## Accounts and predictions
 
@@ -77,13 +85,15 @@ Ask about the current game in up to 240 characters, with a limit of 30 requests 
 
 ## Match feed
 
+- `GET /api/health` returns exactly `{"status":"ok"}`. `GET /api/ready` returns `{"status":"ready"}` once the database has a demo ball recorded in the last ten seconds. Otherwise readiness returns 503.
+
 - `GET /api/matches` returns a `matches` array with each match's id, teams, oversPerInnings, lastSeq and lastBall. Before the first tick the last sequence is zero and lastBall is null.
 - `GET /api/matches/demo/balls?since=100` returns a `balls` array with every committed delivery after 100 through a fixed boundary. Omitting since requests full history. A long-running match can have a very large history.
 - `/ws?matchId=demo&since=100` accepts a native WebSocket. Each JSON ball has type `ball`, integer seq, gameId, innings, one-based over and ball, delivery facts, cumulative score and a single `commentary` string on newly recorded balls. Request zero for full replay. Omit since for live-only delivery. Separate leaderboard messages use type `leaderboard` and throughSeq. Only type `ball` advances the cursor. A future cursor closes with code 1008.
 
 ## Local verification through Dec 26
 
-`pnpm check` and `pnpm build` passed. All 48 default tests and 24 disposable PostgreSQL tests passed. Run `pnpm test:integration social` for only the chat, AI and mixed traffic suite. Both default suites use controlled provider responses and need no AI credentials. Only the separate opt-in verification uses real inference.
+`pnpm check` and `pnpm build` passed. All 51 default tests and 24 disposable PostgreSQL tests passed. Run `pnpm test:integration social` for only the chat, AI and mixed traffic suite. Both default suites use controlled provider responses and need no AI credentials. Only the separate opt-in verification uses real inference.
 
 | 50 local WebSocket clients | Live receptions | Max latency | Longest tick interval |
 | --- | ---: | ---: | ---: |
@@ -95,8 +105,13 @@ Ask about the current game in up to 240 characters, with a limit of 30 requests 
 | Phase 5 with six simulated AI requests and chat | 150 | 19 ms | 2,525 ms |
 | Broadcast regression | 600 | 19 ms | 2,503 ms |
 | Broadcast with six simulated AI requests and chat | 150 | 12 ms | 2,500 ms |
+| Production preparation, direct API | 600 | 69 ms | 2,505 ms |
+| Production preparation, simulated AI and chat | 150 | 14 ms | 2,501 ms |
+| Pinned containers over local HTTPS and WSS | 600 | 22 ms | 2,502 ms |
 
-The 12-tick run checked delivery of the scored leaderboard to all 50 clients, ordering, reconnect and server restart. Latency starts just before the final database insert. The first tick during connection setup counts only toward ordering. The mixed test used three ticks after connection and also checked every chat delivery. Timings vary by machine. Repeat from outside the deployment network before claiming public performance.
+The direct 12-tick integration run checked delivery of the scored leaderboard to all 50 clients, ordering, reconnect and server restart. Latency starts just before the final database insert. The first tick during connection setup counts only toward ordering. The mixed test used three ticks after connection and also checked every chat delivery. Timings vary by machine. Repeat from outside the deployment network before claiming public performance.
+
+The production rehearsal on x86-64 checked a locally trusted certificate, forwarded limits, ordered WSS catch-up, PostgreSQL dump and restore, persistence through container recreation and all six migrations. A separate Brave run through Caddy verified authentication, simulation, picks, rankings, unavailable moderation and local Ask. The ARM64 manifests were checked. Native ARM64 execution, public TLS, Internet latency and live quota remain pending.
 
 Playwright drove two isolated Brave sessions against the built client, local API, PostgreSQL and a simulated provider. Checks covered signup, login, prediction locking across reload, scoring, admin simulation, cross-browser chat, escaping, moderation failures, rate limits, slow responses, Ask, refusals and catch-up after going offline.
 
@@ -109,7 +124,7 @@ The [real provider checks](benchmark/README.md#runtime-verification-dec-25) used
 | Feature | Local | Live |
 | --- | --- | --- |
 | GET /api/health | Exact response tested | Pending |
-| GET /api/ready | Passed PostgreSQL 18 smoke test | Pending |
+| GET /api/ready | Fresh delivery and database outage checks passed | Pending |
 | Simulator, scoring, persistence and match endpoints | Unit and PostgreSQL tests passed | Pending |
 | /ws delivery and replay | 50 clients, disconnect, gap and process restart passed | Pending |
 | Auth, roles and admin simulation | PostgreSQL and browser checks passed | Pending |
@@ -117,7 +132,7 @@ The [real provider checks](benchmark/README.md#runtime-verification-dec-25) used
 | Fan chat, rolling limit and moderation | PostgreSQL, socket and browser checks passed | Pending |
 | Commentary and Ask the Match | Rotation, grounding, failure and browser checks passed | Pending |
 | Mobile UX and accessibility | Responsive, keyboard, connection and automated accessibility checks passed | Pending |
-| Bonus features | Pending | Pending |
+| Bonus features | Not implemented | Not implemented |
 
 ## AI usage log
 
@@ -130,3 +145,4 @@ The [real provider checks](benchmark/README.md#runtime-verification-dec-25) used
 - Dec 25 — Codex added a bounded Workers AI verifier. Review exposed an unstable cache refill order and the first passes hit interactive timeouts. Refills now follow delivery order. The interactive deadline increased from four to six seconds. Timeouts remain possible and chat fails closed. The final eight-call run passed after splitting out previously verified checks.
 - Dec 25 — Codex built the responsive match centre and original SVG artwork. A 500-delivery test checked over totals, legal balls and game changes. Reviewing screenshots exposed a wrapped Ask button and cropped floodlights. Fixed both and added browser checks for control wrapping. Local browser tests used controlled AI replies and consumed no provider quota.
 - Dec 26 — Codex prototyped three directions using one saved match state and integrated the selected Broadcast design. Browser review caught disabled styling hiding the selected range and a leaderboard refresh briefly disabling new picks. The selected style now wins, routine points refreshes run in the background and the client confirms picks against server data. No real inference was used for these checks.
+- Dec 26 — Codex clarified combined no-balls, checked scoring and browser fit, audited the routes and prepared the production stack. The proxy needed explicit one-hop trust for separate IP limits. A database-only readiness check could miss a stalled feed. Verified both fixes, anonymous and authenticated paths, container recreation, restore and 50-client local WSS delivery. No provider calls or public deployment during this work.

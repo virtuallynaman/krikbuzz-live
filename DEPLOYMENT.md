@@ -1,0 +1,133 @@
+# Operating Krikbuzz Live
+
+One Linux ARM64 host runs Caddy, **one** Node API with the simulator and PostgreSQL 18. The client uses the page origin for HTTPS and WSS. Only Caddy publishes ports. Live deployment and external checks are pending.
+
+## Rehearse without public access
+
+Use the [local prerequisites](README.md#local-setup), Docker Engine 28+ with current Compose (supports `!override` and health check start intervals), Bash, curl, OpenSSL and GNU tar. Run from the checkout root.
+
+```sh
+pnpm check
+pnpm test
+pnpm test:integration
+bash tests/production.sh
+bash deploy/package.sh
+```
+
+The production test builds the two images, substitutes localhost and random loopback ports, uses a disposable project and disables inference. It trusts the temporary Caddy root only in the test, checks header handling, measures 50 WSS clients, restores a dump into an empty database and recreates the containers. Its cleanup removes only that project's volumes. Keep the rehearsal override off the public host.
+
+The package script builds **HEAD** in a clean temporary directory and prints a SHA-256 checksum for a private archive under `.local/`. Review the commit and file list. It includes compiled code, static assets, SQL, locked installation inputs and the deployment configuration. Secrets, Git data and native modules stay out. The host installs production dependencies for its CPU and checks that Argon2 loads. The three base image indexes are pinned. Review updates and rerun the rehearsal before changing the digests.
+
+## Before launch
+
+1. Confirm authorization, regional costs, the account plan, remaining credits, expiry and any restrictions for the whole availability window. For a strict zero-spend demo, stay on the [AWS Free account plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html). Check other account usage. Stop if a paid upgrade is required. Verify a separate Workers Free account with sufficient [shared quota](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+2. Use Mumbai, one shared-tenancy On-Demand t4g.small, Standard CPU credits, a no-license-fee Ubuntu 24.04 LTS ARM64 image and 24 GiB encrypted gp3 with baseline performance. Enable termination protection, require IMDSv2, use SSH keys, no application IAM credentials and no unnecessary services. Use a public subnet routed through an internet gateway. Disable automatic public IPv4 assignment and attach one Elastic IP. Allow inbound TCP 80 and 443 publicly and 22 only from the operator's current IP. Keep 3000, 5432 and 2019 private. Permit outbound DNS, updates, certificate issuance, time sync and HTTPS to Workers AI.
+3. Point the reserved DuckDNS A record to that address from the DNS account. Remove stale AAAA records. Check both records with independent resolvers and from another network. No DNS token belongs on the VM. [Automatic HTTPS](https://caddyserver.com/docs/automatic-https) needs reachable challenge ports, correct DNS and persistent Caddy data. Check time sync, DNS and firewall before triggering issuance. Avoid repeated issuance attempts.
+4. Patch the OS, install [Docker Engine, Buildx and the Compose plugin](https://docs.docker.com/engine/install/ubuntu/) and enable Docker at boot. Verify `uname -m`, `timedatectl`, `docker version`, `docker compose version` and `df -h`. Use an administrator shell with Docker access, which is effectively root access.
+5. Transfer only the reviewed archive over verified SSH. Compare `sha256sum` with the workstation output, then extract into a new release directory. Keep the previous archive and its checksum. Use the same Compose project name on updates.
+
+## Configure privately
+
+In the extracted directory on the host, create the environment file **once**. Store an encrypted backup outside the VM. Use a clean shell without exported variables overriding the file. Never print the rendered Compose configuration, container environments, bearer tokens or database URLs.
+
+```sh
+umask 077
+mkdir -p "$HOME/.config/krikbuzz"
+cp -n .env.production.example "$HOME/.config/krikbuzz/production.env"
+chmod 600 "$HOME/.config/krikbuzz/production.env"
+```
+
+Edit that file privately. Set the bare DNS hostname without a path, port or scheme. Use three independent 64-character hexadecimal values from `openssl rand -hex 32` for PostgreSQL admin, application DB password and JWT signing. Set the Cloudflare account ID and a dedicated account-scoped [Workers AI token](https://developers.cloudflare.com/workers-ai/get-started/rest-api/). Set CLOUDFLARE_FREE_CONFIRMED to true only after verifying the plan. Compose rejects missing values. An invalid or disabled provider prevents chat posting even when health checks pass. Never copy benchmark credentials or expose secrets as Vite variables.
+
+Define this function in each host shell from the release directory. The account variables are visible to Docker administrators.
+
+```sh
+prod() {
+  docker compose --env-file "$HOME/.config/krikbuzz/production.env" \
+    -p krikbuzz-production -f compose.production.yaml "$@"
+}
+prod config -q
+prod pull db
+prod build web api
+prod run --rm --no-deps web caddy validate --config /etc/caddy/Caddyfile
+prod run --rm --no-deps api node --input-type=module -e '
+  import { cloudflare } from "./server/dist/ai/provider.js"
+  import { signingKey } from "./server/dist/auth.js"
+  signingKey(process.env.JWT_SECRET)
+  if (!cloudflare(process.env)) throw Error("Check Workers Free configuration")
+'
+```
+
+Validation checks format only. It makes no inference request. The following step starts the public service and can consume shared AI quota.
+
+```sh
+prod up -d --no-build --wait --wait-timeout 120
+prod ps
+prod logs --tail 40 api web
+prod exec -T db psql -U postgres -d krikbuzz -c 'SELECT * FROM migrations ORDER BY name'
+```
+
+PostgreSQL initializes the non-superuser krikbuzz role only on an empty volume. The API runs ordered SQL under a transaction advisory lock before listening. Never edit an applied migration. Back up before adding a new numbered file. Changing a password in the file alone does not change an existing role. Rotate it with an interactive PostgreSQL password change and coordinate API recreation. Rotating the JWT key signs everyone out.
+
+For the initial admin use a unique unpublished address and a password manager. Run in Bash without tracing, after readiness. Existing accounts cannot be promoted this way.
+
+```sh
+(
+  read -r -p 'Admin email ' ADMIN_EMAIL
+  read -rs -p 'Admin password ' ADMIN_PASSWORD
+  echo
+  export ADMIN_EMAIL ADMIN_PASSWORD
+  prod exec -T -e ADMIN_EMAIL -e ADMIN_PASSWORD api node server/dist/create-admin.js
+)
+```
+
+## Acceptance and monitoring
+
+From a clock-synchronized external workstation in the checkout, after authorization and once issuance completes, set ORIGIN to the HTTPS URL without a trailing slash.
+
+```sh
+curl -fsS "$ORIGIN/api/health"
+curl -fsS "$ORIGIN/api/ready"
+curl -fsS "$ORIGIN/api/matches"
+node tests/verify-stream.ts "$ORIGIN"
+```
+
+Require the exact health JSON, fresh deliveries at least every three seconds, 600/600 receptions below one second, ordered catch-up, a trusted certificate and HTTP redirect. Confirm public WSS, mobile incognito signup/login, a fan denied simulation, an administrator advancing one delivery, locked and settled picks across two windows, leaderboard, allowed chat, abuse 422, sixth attempt 429, stored answers and a refusal. Test a short network drop. Check quota before real moderation. Review logs privately and record results. Check recovery across a controlled reboot before opening the demo for evaluation.
+
+Monitor HTTPS readiness and certificate expiry externally. Daily, check DNS, process state, host disk and RAM, CPU credits, EC2 status, transfer, AWS spending and shared Cloudflare usage. Check AI separately. A green web probe means Caddy can serve static files. API readiness requires a recent committed demo ball. The liveness route is independent. [Restart policies](https://docs.docker.com/engine/containers/start-containers-automatically/) recover process exits. An unhealthy flag alone does not restart a running container.
+
+```sh
+prod ps
+docker stats --no-stream
+df -h
+prod exec -T db psql -U postgres -d krikbuzz -c "SELECT pg_size_pretty(pg_database_size(current_database())), last_seq FROM matches WHERE id='demo'"
+prod exec -T db psql -U postgres -d krikbuzz -c 'SELECT day, task, attempts, millineurons/1000.0 AS neurons FROM ai_usage ORDER BY day DESC, task LIMIT 6'
+```
+
+Investigate disk usage at 70% or any recurrent simulator errors. Check the database and available disk before restarting a stalled API. Keep the PostgreSQL and Caddy volumes. Never run `down -v` or volume pruning against production. Retain delivery history to preserve every cursor. This single host has no automatic failover.
+
+## Backup, recovery and updates
+
+Use a private directory outside the release. Make a daily dump and another before each upgrade. Transfer it promptly over SSH to encrypted off-host storage, verify its checksum and test restore. Keep a bounded rotation, for example seven daily copies. Backups contain user data and password hashes. Maintain encrypted copies of the environment and release separately. Protect Caddy's private keys. A lost Caddy volume requires certificate recovery or reissuance.
+
+```sh
+umask 077
+mkdir -p "$HOME/krikbuzz-backups"
+dump="$HOME/krikbuzz-backups/$(date -u +%Y%m%dT%H%M%SZ).dump"
+prod exec -T db pg_dump -U postgres -Fc krikbuzz > "$dump" &&
+  prod exec -T db pg_restore --list < "$dump" > /dev/null &&
+  sha256sum "$dump"
+```
+
+For recovery, prefer the intact encrypted disk. Otherwise use a fresh host or isolated empty volumes, the matching release and the private environment. Fence the old simulator first. Start only the database, which creates the app role. Restore a verified trusted dump into its empty database before starting any writer.
+
+```sh
+prod up -d --wait db
+prod exec -T db pg_restore -U postgres --exit-on-error --single-transaction -d krikbuzz < "$dump"
+prod exec -T db psql -U postgres -d krikbuzz -c 'SELECT last_seq, (SELECT count(*) FROM balls) AS stored FROM matches'
+prod up -d --wait --no-build
+```
+
+Check sequence continuity, roles, login and replay. Reassociate the Elastic IP if replacing the VM and repeat public checks. A dump can lose everything since the backup, including deliveries, accounts, picks and AI reservations. Recheck provider usage before enabling calls. Reload clients after such a recovery.
+
+For an update, take the backup, validate the new archive and build before swapping. Run `prod up -d --no-build --wait` from the new directory with the same project and environment. Recheck the external link. Rebuild the previous archive to roll back compatible code. For an incompatible migration, stop writes and recover into separate empty storage. Preserve the failed volume for diagnosis. Retire the address, VM, disks and private data only after the approved service window ends.

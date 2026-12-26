@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-  Browser --> Proxy[Same-origin proxy]
+  Browser --> Proxy[Caddy HTTPS and WSS]
   Proxy --> React[React assets]
   Proxy --> Node[Express and ws]
   Node --> DB[(PostgreSQL)]
@@ -16,7 +16,9 @@ flowchart LR
   Refill --> DB
 ```
 
-Vite supplies the development proxy. Production is planned as one Node process behind Caddy with a private PostgreSQL container. This keeps fan-out local while making the VM a single point of failure. Liveness is independent of database readiness.
+Vite supplies the development proxy. The [production configuration](DEPLOYMENT.md) runs one Node process behind Caddy with a private PostgreSQL container. This keeps fan-out local while making the VM a single point of failure. Liveness is independent of database readiness. The readiness probe reads the committed demo event and fails when it is missing or more than ten seconds old. AI availability is separate so a provider outage cannot take down scoring.
+
+Only Caddy exposes host ports. It serves the built client with a same-origin content security policy, proxies the literal API and WebSocket paths and persists certificate data. Its storage is separate from the PostgreSQL 18 data volume. The API runs without root privileges on a read-only filesystem. A dedicated PostgreSQL login creates its schema objects without cluster administration privileges. Initialization runs on an empty volume and migrations run on each API startup. Log rotation bounds Docker log growth. A restart policy handles exits, while monitoring must detect a stalled process. See the [operating guide](DEPLOYMENT.md) for recovery and updates.
 
 ## Match state
 
@@ -39,7 +41,7 @@ One process owns the 2.5 s timer. Ticks never overlap. Each locks the match row,
 
 The public signup schema only accepts name, email and password. Normalize email before the unique database insert. Store salted Argon2id hashes. Login verifies the password and signs a 12-hour HS256 JWT. Middleware verifies the signature, issuer, subject and expiry, then looks up the current account and role. A deleted account or a demotion therefore takes effect on the next request. Admin creation runs outside the API and refuses existing emails.
 
-The client restores the bearer token from tab-scoped session storage and fetches the current user. Signing out clears the local token. An already copied token remains valid until expiry unless the account disappears or the key changes. The login and signup routes share an in-memory 30-attempt limit per minute per source IP. Review trusted proxy settings before putting the server behind Caddy so unrelated visitors do not share a limiter.
+The client restores the bearer token from tab-scoped session storage and fetches the current user. Signing out clears the local token. An already copied token remains valid until expiry unless the account disappears or the key changes. The login and signup routes share an in-memory 30-attempt limit per minute per source IP. Direct servers ignore forwarded IPs. Production sets BEHIND_CADDY=true for [one trusted hop](https://expressjs.com/en/guide/behind-proxies.html). [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) discards incoming forwarded address claims by default. The API port must remain unpublished. Revisit this before adding another proxy or CDN.
 
 Admin simulation and the timer share one queue from transaction start through publication. A manual step adds exactly one generated delivery. It does not override game facts, reset the timer or start another loop.
 
@@ -65,7 +67,7 @@ React keeps one match subscription above all sections. At widths below 56 rem th
 
 The picker uses the same next-over calculation as the server. It matches saved predictions by game, innings and over. A successful POST supplies the confirmed bucket. The browser also reads the authenticated prediction list after login, reload, reconnect or submission. Only a server-confirmed pick gets the selection highlight and pressed state. A failed or timed-out POST triggers a read to detect a pick that may already have committed. The picker keeps a known lock visible during recovery and ignores superseded reads. Routine leaderboard updates refresh settlement data in the background so new choices stay usable.
 
-The scoreboard reads the committed event. The client subtracts legal balls from the innings limit to calculate balls left, then divides runs needed by remaining balls and multiplies by six for the required rate. A result replaces the chase equation when play ends. The first innings total equals the target minus one. A recent replay can omit the first innings wicket count, so the UI displays that side’s runs alone. The over strip counts extras in team runs and leaves a delivery slot open for a wide or no-ball. It omits the total if the recent window may have cut off part of the over.
+The scoreboard reads the committed event. The client subtracts legal balls from the innings limit to calculate balls left, then divides runs needed by remaining balls and multiplies by six for the required rate. A result replaces the chase equation when play ends. The first innings total equals the target minus one. A recent replay can omit the first innings wicket count, so the UI displays that side’s runs alone. The over strip counts extras in team runs and leaves a delivery slot open for a wide or no-ball. Nb+1 and its spoken equivalent distinguish the automatic extra from the batter’s run. It omits the total if the recent window may have cut off part of the over.
 
 Browser offline events cancel the initial lookup or close the socket and pause retries. Coming online resumes from the in-memory cursor. The next contiguous delivery restores live controls. A network failure without a browser event still uses the socket watchdog and retry path. A full offline reload and offline writes are unsupported. Account restoration keeps the token available for retry after a temporary failure and clears it on a 401.
 
@@ -77,11 +79,11 @@ Only authenticated users can post. The server gets the name and id from the acco
 
 Send only the name and message as quoted data to Gemma. The only accepted result is a single decision, allow or block. A block returns 422. Invalid output, timeout, unavailable credentials and exhausted budgets fail closed with 503. Moderation is probabilistic. Banter, obfuscation, mixed languages and attempts to redirect the model can still cause mistakes.
 
-Insert approved text into `chat_messages` with a snapshot of the moderated name. Broadcast the database result after commit. Each socket checks the match and its send buffer. Chat can interleave with ball replay without changing its cursor. On reconnect the browser merges the latest 50 rows with live messages and POST responses by id and sorts newest first. Chat has no full replay guarantee. The table retains older rows. Decide on retention before a long-running deployment.
+Insert approved text into `chat_messages` with a snapshot of the moderated name. Broadcast the database result after commit. Each socket checks the match and its send buffer. Chat can interleave with ball replay without changing its cursor. On reconnect the browser merges the latest 50 rows with live messages and POST responses by id and sorts newest first. Chat has no full replay guarantee. The table retains older rows. Retain the evaluation history through the agreed service window. Review deletion of personal data and backups at retirement.
 
 ## Inference budget
 
-One server-only adapter uses [Cloudflare Gemma 4 26B](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) for all tasks. No paid fallback or per-viewer generation. As checked Dec 25, [pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) lists 10,000 shared free neurons per UTC day and 9,091 / 27,273 neurons per million input / output tokens. The [default text generation limit](https://developers.cloudflare.com/workers-ai/platform/limits/) is 300 requests per minute.
+One server-only adapter uses [Cloudflare Gemma 4 26B](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) for all tasks. No paid fallback or per-viewer generation. As checked Dec 26, [pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) lists 10,000 shared free neurons per UTC day and 9,091 / 27,273 neurons per million input / output tokens. The [default text generation limit](https://developers.cloudflare.com/workers-ai/platform/limits/) is 300 requests per minute.
 
 | Task | Daily local allowance in neurons | Completion token cap | HTTP timeout |
 | --- | ---: | ---: | ---: |
@@ -103,6 +105,12 @@ The live transaction only selects an in-memory line by sequence and adds the fre
 
 ## Ask the Match
 
-The public endpoint limits requests per IP. Review trusted proxy settings with the auth limiter. Check vocabulary and subject before sending a normalized question to the classifier. Accept only an enumerated intent consistent with that question. Refuse unsupported subjects and conflicting labels. If AI fails, use the same narrow local subject and vocabulary checks. A bounded in-memory cache holds up to 256 successful classifications. It contains no scores.
+The public endpoint limits requests per IP. It uses the same proxy boundary as authentication. Check vocabulary and subject before sending a normalized question to the classifier. Accept only an enumerated intent consistent with that question. Refuse unsupported subjects and conflicting labels. If AI fails, use the same narrow local subject and vocabulary checks. A bounded in-memory cache holds up to 256 successful classifications. It contains no scores.
 
 A single parameterized SQL statement joins the active match to that game's stored events, ordered by sequence. This is a small snapshot for five-over innings. The server computes and renders the answer without model-generated SQL, numbers or prose. The top scorer spans both innings and counts bat runs alone, listing ties. The last completed over includes extras and can be from the preceding innings. A partial winning over does not qualify. Score, wickets and run rate refer to the current innings. Target and runs required use the chase state. The last delivery uses its stored outcome. No data, an unset target or no completed over gets an explicit explanation.
+
+## Capacity and limits
+
+One automatic delivery every 2.5 seconds produces 34,560 rows per day. A local PostgreSQL sample with both indexes occupied about 29 MB for that many deliveries. Allow additional room for WAL, other tables, vacuum, images and backups. Keep every sequence available. A client requesting the entire history after weeks can use hundreds of megabytes of transfer. The browser starts from a recent cursor instead. Check disk and network usage daily.
+
+The measured target is 50 clients locally. At 100,000 spectators, fan-out on one event loop, connection memory, network bandwidth and simultaneous recovery reads would need remeasurement and a different deployment. At roughly 0.5 KB per event that is about 50 MB per tick before framing and other traffic. A future design would keep one authoritative writer, distribute committed events to multiple socket workers and retain the database cursor for gap recovery. Neither distributed fan-out nor failover is implemented.
