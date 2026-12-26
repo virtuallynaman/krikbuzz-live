@@ -1,0 +1,20 @@
+# Only the release artifacts and locked installation inputs may enter a build.
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!server/
+server/*
+!server/package.json
+!server/dist/
+!server/dist/**
+!server/migrations/
+!server/migrations/*.sql
+!client/
+client/*
+!client/package.json
+!client/dist/
+!client/dist/**
+!deploy/
+deploy/*
+!deploy/Caddyfile

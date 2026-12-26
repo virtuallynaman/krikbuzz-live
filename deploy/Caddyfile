@@ -1,0 +1,35 @@
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$SITE_HOST} {
+	encode gzip
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; connect-src 'self' wss://{hostport}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+	}
+
+	@backend path /api /api/* /ws
+	handle @backend {
+		reverse_proxy api:3000 {
+			header_up -Forwarded
+		}
+	}
+	handle {
+		root * /srv
+		header Cache-Control "no-cache"
+		file_server
+	}
+}
+
+# Container-only probe. Public HTTPS and the API are checked separately.
+http://127.0.0.1:8080 {
+	bind 127.0.0.1
+	root * /srv
+	file_server
+}

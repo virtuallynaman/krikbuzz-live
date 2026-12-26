@@ -1,0 +1,9 @@
+# Only with tests/production.sh. Never publish a port beyond loopback.
+services:
+  web:
+    image: kb6-web
+    ports: !override
+      - "127.0.0.1::80"
+      - "127.0.0.1::443"
+  api:
+    image: kb6-api

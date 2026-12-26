@@ -2,6 +2,10 @@ REQUIREMENTS.md
 .env
 .env.*
 !.env.example
+!.env.production.example
+*.dump
+*.pem
+*.key
 node_modules/
 dist/
 coverage/
