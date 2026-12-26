@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Follow a live five-over cricket simulation with ball-by-ball commentary, predictions, a leaderboard, fan chat and grounded match questions. The mandatory features are implemented locally. Public deployment and live verification are pending. Use a fresh fan account for testing.
+Follow a live five-over cricket simulation with ball-by-ball commentary, predictions, a leaderboard, fan chat and grounded match questions. [Open the live demo](https://krikbuzz.duckdns.org/). All seven mandatory areas were exercised on the public deployment on December 26, 2026. Use a fresh fan account for testing.
 
 ## Using the match centre
 
@@ -28,9 +28,9 @@ Run `pnpm check`, `pnpm test` and `pnpm build`. The default tests use loopback w
 
 Run `pnpm test:integration` from the root with Bash, OpenSSL and Docker Compose available. It builds the server, starts a disposable PostgreSQL 18 database on a random loopback port, exercises the real API and WebSocket streams, then removes its test volume. Allow about a minute. This needs no AI credentials.
 
-## Production preparation
+## Production deployment
 
-Follow [DEPLOYMENT.md](DEPLOYMENT.md) for the production template, DNS, single-host Compose setup, smoke checks, backup and recovery. Use `.env.production.example` separately from the local template. The production stack serves the compiled client and proxies the same API paths and native socket through Caddy. Run `bash tests/production.sh` for a disposable local TLS rehearsal with no AI calls. Run `bash deploy/package.sh` to package committed source after verification. No public result is claimed.
+Follow [DEPLOYMENT.md](DEPLOYMENT.md) for the production template, DNS, single-host Compose setup, smoke checks, backup and recovery. Use `.env.production.example` separately from the local template. The production stack serves the compiled client and proxies the same API paths and native socket through Caddy. Run `bash tests/production.sh` for a disposable local TLS rehearsal with no AI calls. Run `bash deploy/package.sh` to package committed source after verification. See [public verification](#public-verification-on-december-26-2026) for measured results.
 
 ## Enable AI locally
 
@@ -109,9 +109,9 @@ Ask about the current game in up to 240 characters, with a limit of 30 requests 
 | Production preparation, simulated AI and chat | 150 | 14 ms | 2,501 ms |
 | Pinned containers over local HTTPS and WSS | 600 | 22 ms | 2,502 ms |
 
-The direct 12-tick integration run checked delivery of the scored leaderboard to all 50 clients, ordering, reconnect and server restart. Latency starts just before the final database insert. The first tick during connection setup counts only toward ordering. The mixed test used three ticks after connection and also checked every chat delivery. Timings vary by machine. Repeat from outside the deployment network before claiming public performance.
+The direct 12-tick integration run checked delivery of the scored leaderboard to all 50 clients, ordering, reconnect and server restart. Latency starts just before the final database insert. The first tick during connection setup counts only toward ordering. The mixed test used three ticks after connection and also checked every chat delivery. Timings vary by machine. The external measurements below use the same delivery timestamp.
 
-The production rehearsal on x86-64 checked a locally trusted certificate, forwarded limits, ordered WSS catch-up, PostgreSQL dump and restore, persistence through container recreation and all six migrations. A separate Brave run through Caddy verified authentication, simulation, picks, rankings, unavailable moderation and local Ask. The ARM64 manifests were checked. Native ARM64 execution, public TLS, Internet latency and live quota remain pending.
+The production rehearsal on x86-64 checked a locally trusted certificate, forwarded limits, ordered WSS catch-up, PostgreSQL dump and restore, persistence through container recreation and all six migrations. A separate Brave run through Caddy verified authentication, simulation, picks, rankings, unavailable moderation and local Ask. The public deployment subsequently used native ARM64 builds.
 
 Playwright drove two isolated Brave sessions against the built client, local API, PostgreSQL and a simulated provider. Checks covered signup, login, prediction locking across reload, scoring, admin simulation, cross-browser chat, escaping, moderation failures, rate limits, slow responses, Ask, refusals and catch-up after going offline.
 
@@ -119,20 +119,33 @@ Separate browser fixtures checked all sections at 15 widths from 320 to 1,440 px
 
 The [real provider checks](benchmark/README.md#runtime-verification-dec-25) used the production routes and adapters with disposable data. All six moderation examples passed in the focused run. We verified stored answers, a sample of commentary generation and refill, and a successful return to real moderation after a locally injected 429. Earlier runs hit intermittent provider failures. These results span multiple runs.
 
+## Public verification on December 26, 2026
+
+Release `d274b3f` runs on one ARM64 host in Mumbai. All nine files served from the client build matched the release archive byte for byte. HTTP redirected to HTTPS. The workstation verified the public certificate and used native WSS with normal trust checks.
+
+| External run | Clients × deliveries | Received | Worst latency | Longest interval |
+| --- | ---: | ---: | ---: | ---: |
+| Initial deployment with inference disabled | 50 × 12 | 600/600 | 41 ms | 2,501 ms |
+| Workers AI active | 50 × 12 | 600/600 | 40 ms | 2,502 ms |
+| After host reboot, Workers AI active | 50 × 12 | 600/600 | 286 ms | 2,505 ms |
+
+Each run compared socket messages to stored history and verified three replayed balls followed by a live delivery. The clients shared one external workstation with a synchronized clock. These short samples exclude maintenance. Enabling inference interrupted deliveries for 3.306 s and the controlled host reboot for 22.617 s. After reboot, a separate client resumed from 105, received 106–116 in order and then live ball 117. The certificate, accounts, predictions, chat and commentary cache persisted. A separate database restored the encrypted backup through ball 82.
+
 ## Status
 
-| Feature | Local | Live |
-| --- | --- | --- |
-| GET /api/health | Exact response tested | Pending |
-| GET /api/ready | Fresh delivery and database outage checks passed | Pending |
-| Simulator, scoring, persistence and match endpoints | Unit and PostgreSQL tests passed | Pending |
-| /ws delivery and replay | 50 clients, disconnect, gap and process restart passed | Pending |
-| Auth, roles and admin simulation | PostgreSQL and browser checks passed | Pending |
-| Prediction locking, settlement and live leaderboard | Race, rollback, rollover and browser checks passed | Pending |
-| Fan chat, rolling limit and moderation | PostgreSQL, socket and browser checks passed | Pending |
-| Commentary and Ask the Match | Rotation, grounding, failure and browser checks passed | Pending |
-| Mobile UX and accessibility | Responsive, keyboard, connection and automated accessibility checks passed | Pending |
-| Bonus features | Not implemented | Not implemented |
+| Feature | Public check on December 26 |
+| --- | --- |
+| Health and readiness | Exact health response and fresh committed delivery passed. |
+| M1 · Auth and roles | Signup, login, missing credentials 401, fan 403, private admin advancement and login after reboot passed. |
+| M2 · Live score | Independently recomputed runs, wickets, legal balls, overs and run rates through ball 117, including nine illegal deliveries. Mobile score and feed matched five further socket events. |
+| M3 · Realtime | All three 50-client runs passed. Browser offline recovery resumed from 61 with 62–66 in sequence. |
+| M4 · Predictions | Reload preserved a locked choice. Duplicate and late requests returned 409. HTTP and live leaderboards agreed on 10 and 3 points. A separate miss earned 0 on the live board and in the stored pick. |
+| M5 · Chat | Real moderation allowed cricket chat and blocked abuse with 422. The sixth attempt returned 429. Two subscribers received approved messages. |
+| M6 · Commentary and Ask | All 216 deliveries sampled had commentary. At the snapshot, 17 lines matched online generations for those exact facts and 93 of 222 keys had generated pairs. The top scorer matched stored bat runs. A prediction question received a refusal. |
+| M7 · Mobile and accessibility | Isolated Brave sessions, 320–1,280 px layouts, keyboard use, loading, empty rankings, browser-induced network failure and retry passed. Two axe samples found no violations. Physical phones and spoken screen-reader output remain unverified. |
+| Bonus features | Deferred. |
+
+Workers AI availability and shared quota can vary. Commentary uses reviewed lines plus asynchronously generated alternatives. Chat fails closed when moderation is unavailable. See [operations](DEPLOYMENT.md) for monitoring and recovery.
 
 ## AI usage log
 
@@ -146,3 +159,4 @@ The [real provider checks](benchmark/README.md#runtime-verification-dec-25) used
 - Dec 25 — Codex built the responsive match centre and original SVG artwork. A 500-delivery test checked over totals, legal balls and game changes. Reviewing screenshots exposed a wrapped Ask button and cropped floodlights. Fixed both and added browser checks for control wrapping. Local browser tests used controlled AI replies and consumed no provider quota.
 - Dec 26 — Codex prototyped three directions using one saved match state and integrated the selected Broadcast design. Browser review caught disabled styling hiding the selected range and a leaderboard refresh briefly disabling new picks. The selected style now wins, routine points refreshes run in the background and the client confirms picks against server data. No real inference was used for these checks.
 - Dec 26 — Codex clarified combined no-balls, checked scoring and browser fit, audited the routes and prepared the production stack. The proxy needed explicit one-hop trust for separate IP limits. A database-only readiness check could miss a stalled feed. Verified both fixes, anonymous and authenticated paths, container recreation, restore and 50-client local WSS delivery. No provider calls or public deployment during this work.
+- Dec 26 — Codex deployed the reviewed release, used synthetic accounts to exercise real Workers AI and verified public HTTPS, native WSS, browser behavior, reboot recovery and an isolated database restore. The owner configured the dedicated token privately. The benchmark configuration stayed separate.

@@ -1,6 +1,14 @@
 # Operating Krikbuzz Live
 
-One Linux ARM64 host runs Caddy, **one** Node API with the simulator and PostgreSQL 18. The client uses the page origin for HTTPS and WSS. Only Caddy publishes ports. Live deployment and external checks are pending.
+One Linux ARM64 host runs Caddy, **one** Node API with the simulator and PostgreSQL 18. The client uses the page origin for HTTPS and WSS. Only Caddy publishes ports. The [live demo](https://krikbuzz.duckdns.org/) launched on December 26, 2026. See [external results](README.md#public-verification-on-december-26-2026).
+
+## Running deployment
+
+The verified release is `d274b3f` on Ubuntu 24.04 ARM64 in Mumbai. Docker Engine 29.10.2, Compose 5.8.1 and Buildx 0.39.1 built and ran the pinned stack. The API runs as UID 1000. PostgreSQL initialized its restricted application login. The API applied migrations 001–006. Only the web container publishes ports. The initial Let's Encrypt certificate expires March 26, 2027. Keep its persistent data and automatic renewal enabled.
+
+The controlled OS reboot restored all three services without operator intervention. Public readiness returned 35 seconds after scheduling the reboot. The longest delivery gap was 22.617 seconds. Ordinary delivery intervals and measured fan-out appear separately in the public results. A busy post-reboot sample showed about 120 MiB for the API, 61 MiB for Caddy, 53 MiB for PostgreSQL and 17% root disk use. Monitor trends and CPU credits throughout the evaluation window.
+
+A daily timer writes an encrypted database dump at 02:15 UTC and retains the latest seven successful dumps on the VM. A separate encrypted copy was transferred off-host and restored into a disposable, network-isolated PostgreSQL instance. Off-host transfer remains an operator task. Keep the decryption key separate from the server. Check the timer, backup age and actual restore periodically. The manual dump procedure below produces **plaintext** and needs protected storage and prompt encryption.
 
 ## Rehearse without public access
 
@@ -24,7 +32,7 @@ The package script builds **HEAD** in a clean temporary directory and prints a S
 2. Use Mumbai, one shared-tenancy On-Demand t4g.small, Standard CPU credits, a no-license-fee Ubuntu 24.04 LTS ARM64 image and 24 GiB encrypted gp3 with baseline performance. Enable termination protection, require IMDSv2, use SSH keys, no application IAM credentials and no unnecessary services. Use a public subnet routed through an internet gateway. Disable automatic public IPv4 assignment and attach one Elastic IP. Allow inbound TCP 80 and 443 publicly and 22 only from the operator's current IP. Keep 3000, 5432 and 2019 private. Permit outbound DNS, updates, certificate issuance, time sync and HTTPS to Workers AI.
 3. Point the reserved DuckDNS A record to that address from the DNS account. Remove stale AAAA records. Check both records with independent resolvers and from another network. No DNS token belongs on the VM. [Automatic HTTPS](https://caddyserver.com/docs/automatic-https) needs reachable challenge ports, correct DNS and persistent Caddy data. Check time sync, DNS and firewall before triggering issuance. Avoid repeated issuance attempts.
 4. Patch the OS, install [Docker Engine, Buildx and the Compose plugin](https://docs.docker.com/engine/install/ubuntu/) and enable Docker at boot. Verify `uname -m`, `timedatectl`, `docker version`, `docker compose version` and `df -h`. Use an administrator shell with Docker access, which is effectively root access.
-5. Transfer only the reviewed archive over verified SSH. Compare `sha256sum` with the workstation output, then extract into a new release directory. Keep the previous archive and its checksum. Use the same Compose project name on updates.
+5. Transfer only the reviewed archive over verified SSH. Compare `sha256sum` with the workstation output, then extract into a new release directory. Keep the previous archive and its checksum. Use the same Compose project name on updates. Keep the parent directory private and preserve the reviewed archive modes with `tar --no-same-owner --same-permissions -xzf "$archive" -C "$release"`. A restrictive extraction mask can make the initialization SQL and compiled files unreadable to the container users.
 
 ## Configure privately
 
@@ -39,7 +47,7 @@ chmod 600 "$HOME/.config/krikbuzz/production.env"
 
 Edit that file privately. Set the bare DNS hostname without a path, port or scheme. Use three independent 64-character hexadecimal values from `openssl rand -hex 32` for PostgreSQL admin, application DB password and JWT signing. Set the Cloudflare account ID and a dedicated account-scoped [Workers AI token](https://developers.cloudflare.com/workers-ai/get-started/rest-api/). Set CLOUDFLARE_FREE_CONFIRMED to true only after verifying the plan. Compose rejects missing values. An invalid or disabled provider prevents chat posting even when health checks pass. Never copy benchmark credentials or expose secrets as Vite variables.
 
-Define this function in each host shell from the release directory. The account variables are visible to Docker administrators.
+Define this function in each host shell from the release directory. On the Ubuntu deployment use `sudo docker` in place of `docker` for each host command, including inside the function. The account variables are visible to Docker administrators.
 
 ```sh
 prod() {
@@ -74,10 +82,11 @@ For the initial admin use a unique unpublished address and a password manager. R
 ```sh
 (
   read -r -p 'Admin email ' ADMIN_EMAIL
-  read -rs -p 'Admin password ' ADMIN_PASSWORD
+  IFS= read -rs -p 'Admin password ' ADMIN_PASSWORD
   echo
-  export ADMIN_EMAIL ADMIN_PASSWORD
-  prod exec -T -e ADMIN_EMAIL -e ADMIN_PASSWORD api node server/dist/create-admin.js
+  printf '%s\n%s\n' "$ADMIN_EMAIL" "$ADMIN_PASSWORD" |
+    prod exec -T api sh -c 'IFS= read -r ADMIN_EMAIL && IFS= read -r ADMIN_PASSWORD &&
+      export ADMIN_EMAIL ADMIN_PASSWORD && exec node server/dist/create-admin.js'
 )
 ```
 
