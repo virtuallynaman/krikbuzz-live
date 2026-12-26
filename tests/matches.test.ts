@@ -167,6 +167,29 @@ describe.skipIf(!url)("disposable PostgreSQL match", () => {
       stop();
     }
   }, 10000);
+  it("resumes a saved score beyond the recent window before enabling live controls", async () => {
+    const { lastSeq } = await listing();
+    const seen: number[] = [];
+    const liveAt: number[] = [];
+    const since = lastSeq - 25;
+    const stop = follow(
+      base,
+      (b) => seen.push(b.seq),
+      (s) => {
+        if (s === "Live") liveAt.push(seen.length);
+      },
+      undefined,
+      undefined,
+      since,
+    );
+    try {
+      await expect.poll(() => seen.at(-1)).toBe(lastSeq);
+      expect(seen).toEqual(Array.from({ length: 25 }, (_, i) => since + i + 1));
+      expect(liveAt).toEqual([25]);
+    } finally {
+      stop();
+    }
+  });
   it("delivers to 50 native clients in under 1s and replays across a process restart", async () => {
     const { lastSeq, lastBall } = await listing();
     const signup = await fetch(base + "/api/auth/signup", {

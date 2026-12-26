@@ -6,9 +6,17 @@ export type Session = { user: User; token: string };
 type Mode = "login" | "signup";
 const storageKey = "krikbuzz.token";
 
+function savedToken() {
+  try {
+    return sessionStorage.getItem(storageKey);
+  } catch {
+    return null;
+  }
+}
+
 export function useAccount() {
   const [session, setSession] = useState<Session>();
-  const [loading, setLoading] = useState(!!sessionStorage.getItem(storageKey));
+  const [loading, setLoading] = useState(() => !!savedToken());
   const [restoreError, setRestoreError] = useState("");
   const [mode, setMode] = useState<Mode>();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -22,15 +30,22 @@ export function useAccount() {
     modal?.querySelector("input")?.focus();
   }, [mode]);
   function change(value?: Session) {
-    if (value) sessionStorage.setItem(storageKey, value.token);
-    else sessionStorage.removeItem(storageKey);
+    try {
+      if (value) sessionStorage.setItem(storageKey, value.token);
+      else sessionStorage.removeItem(storageKey);
+    } catch {
+      /* Storage blocked. Keep the current session in memory only. */
+    }
     setRestoreError("");
     setSession(value);
   }
   useEffect(() => {
     if (!loading) return;
-    const token = sessionStorage.getItem(storageKey);
-    if (!token) return;
+    const token = savedToken();
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     request<{ user: User }>("/api/auth/me", token)
       .then(({ user }) => change({ user, token }))
       .catch((e) => {

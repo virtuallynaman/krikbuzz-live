@@ -10,7 +10,7 @@ import { Scoreboard, Commentary } from "./scoreboard.tsx";
 import { Icon } from "./icon.tsx";
 import { readScore, saveScore } from "./offline.ts";
 import { Recap } from "./Recap.tsx";
-import { registerWorker } from "./pwa.ts";
+import { registerWorker, useReleaseUpdate } from "./pwa.ts";
 import "./style.css";
 
 const views = [
@@ -24,6 +24,7 @@ type View = (typeof views)[number][0];
 
 function MatchCentre() {
   const account = useAccount();
+  const update = useReleaseUpdate();
   const session = account.session;
   const [board, setBoard] = useState<Board>();
   const [error, setError] = useState("");
@@ -103,6 +104,12 @@ function MatchCentre() {
         </div>
       </header>
       <main>
+        {update && (
+          <div className="warning" role="status">
+            An update is ready.{" "}
+            <button onClick={() => location.reload()}>Reload app</button>
+          </div>
+        )}
         <Scoreboard feed={feed} status={status} />
         {latest && (
           <div className="wrap layout">

@@ -29,7 +29,11 @@ export function dictate(
     if (!active) return;
     active = false;
     clearTimeout(timer);
-    mic?.abort();
+    try {
+      mic?.abort();
+    } catch {
+      /* Already closed by the browser. */
+    }
     done(note, text);
   }
   const missed = "No speech detected. Try again or type your question.";
