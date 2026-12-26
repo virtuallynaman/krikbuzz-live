@@ -10,7 +10,7 @@ The Broadcast layout uses navy, ice blue and the original stadium illustration. 
 - On phones and tablets, use Feed, Predict, Ranks, Chat and Ask. On wider screens predictions and Ask stay alongside the other sections. An admin sees simulation controls in place of predictions.
 - A light blue highlight and a message confirming the range identify your locked pick. All three buttons stay disabled for that prediction window. The lock follows your account across reloads and reconnects. When that over begins, the picker moves to the next eligible over.
 - Tab to the skip link or section buttons. Enter or Space selects a section. Escape closes the account dialog. Chat and Ask keep drafts when switching sections.
-- When connectivity drops, leave the tab open. The last score stays visible, live actions pause and the browser catches up automatically. Reloading requires a connection.
+- When connectivity drops, live actions pause and the browser catches up automatically. The December 26 public release needs an open tab. The local Phase 8 build also restores the last score on offline reload.
 
 ## Local setup
 
@@ -28,6 +28,17 @@ Run `pnpm check`, `pnpm test` and `pnpm build`. The default tests use loopback w
 
 Run `pnpm test:integration` from the root with Bash, OpenSSL and Docker Compose available. It builds the server, starts a disposable PostgreSQL 18 database on a random loopback port, exercises the real API and WebSocket streams, then removes its test volume. Allow about a minute. This needs no AI credentials.
 
+## Phase 8 · local build only
+
+Use `pnpm build`, then run `pnpm --filter @krikbuzz/server dev` and `pnpm --filter @krikbuzz/client exec vite preview --host 127.0.0.1` in separate terminals with the development database running. Open the printed loopback URL. Use a regular profile for install and permission tests. Vite development mode skips worker registration. Use HTTPS outside loopback.
+
+- **Voice** — In Ask, select **Dictate**, speak in English, review or edit the question and press **Ask**. **Read aloud** plays the returned answer on demand. Recognition and playback are detected independently. [Recognition support varies](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) and the browser may send audio to its speech service. Krikbuzz receives only the submitted text. Deny access, switch sections or cancel to test the typing fallback.
+- **Offline scorecard** — Load online first and wait for a live delivery and worker activation. Use the browser’s install menu or Add to Home Screen where available. Disconnect and reload the root page. Check the timestamp and over strip, then reconnect. There is no offline post queue. Clearing site data, storage eviction or blocked storage can remove offline access. An updated worker offers **Reload app** so you can finish a draft first.
+- **Wicket alerts** — With [private Web Push configuration](DEPLOYMENT.md#optional-phase-8-configuration), open **Wicket alerts** in Feed. Choose **Enable for 1 hour** and accept browser permission. One device gets at most one alert per 15 minutes during that session. Reopening the app does not renew it. Choose **Unsubscribe** to stop early. Alerts are per browser profile and independent of login. [iOS and iPadOS 16.4+ require a Home Screen web app](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/). Delivery depends on browser services and OS settings.
+- **Innings recap** — Expand the latest completed innings above commentary. Gemma selects a headline and three highlights from server-calculated facts. Only validated choices earn the **AI highlights** label. A local recap covers disabled AI, budget limits, errors and invalid choices. The previous game's chase is labeled at rollover.
+
+`GET /api/matches/demo/summary` returns the latest recap under `summary` or null. `GET /api/matches/demo/push` returns `publicKey` or null. POST to that push path with an `action` of `subscribe`, `status` or `unsubscribe` and the browser's `subscription`. The response contains an expiry timestamp under `expires` or null. Keep subscription data private. These additions leave the mandatory routes and socket payloads unchanged.
+
 ## Production deployment
 
 Follow [DEPLOYMENT.md](DEPLOYMENT.md) for the production template, DNS, single-host Compose setup, smoke checks, backup and recovery. Use `.env.production.example` separately from the local template. The production stack serves the compiled client and proxies the same API paths and native socket through Caddy. Run `bash tests/production.sh` for a disposable local TLS rehearsal with no AI calls. Run `bash deploy/package.sh` to package committed source after verification. See [public verification](#public-verification-on-december-26-2026) for measured results.
@@ -38,7 +49,7 @@ The app starts without AI credentials. Every new delivery has a reviewed comment
 
 To enable the approved Cloudflare Workers AI model, use an existing free account with no paid overages. Check the remaining shared [free allocation](https://developers.cloudflare.com/workers-ai/platform/pricing/) first. Set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` with account-scoped [Workers AI permissions](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) and `CLOUDFLARE_FREE_CONFIRMED=true` in the private root `.env` for development. Restart the API. For the built server, supply these as process environment variables. The confirmation is an operator assertion. The app cannot inspect billing or other consumers. Never prefix these values with VITE_ or use the benchmark file as runtime configuration.
 
-Enabling AI starts a paced background refill of up to 222 missing commentary pairs per clean rotation cache, plus interactive requests. See [budget and failure behavior](ARCHITECTURE.md#inference-budget). The provider receives synthetic delivery facts, supported question text or a public display name and chat message. Keep private details out of the forms.
+Enabling AI starts a paced background refill of up to 222 missing commentary pairs per clean rotation cache, plus interactive requests and asynchronous recap selection from public match facts. See [budget and failure behavior](ARCHITECTURE.md#inference-budget). The provider receives synthetic delivery facts, supported question text or a public display name and chat message. Keep private details out of the forms.
 
 ### Optional verification with real inference
 
@@ -93,7 +104,7 @@ Ask about the current game in up to 240 characters, with a limit of 30 requests 
 
 ## Local verification through Dec 26
 
-`pnpm check` and `pnpm build` passed. All 51 default tests and 24 disposable PostgreSQL tests passed. Run `pnpm test:integration social` for only the chat, AI and mixed traffic suite. Both default suites use controlled provider responses and need no AI credentials. Only the separate opt-in verification uses real inference.
+`pnpm check` and `pnpm build` passed. Phase 8 passed 56 default tests and 29 tests in the integration run (28 database cases and one shared push validation case). Run `pnpm test:integration bonus` for focused subscription, recap and budget checks. Run `pnpm test:integration social` for only the chat, AI and mixed traffic suite. Both default suites use controlled provider responses and need no AI credentials. Only the separate opt-in verification uses real inference.
 
 | 50 local WebSocket clients | Live receptions | Max latency | Longest tick interval |
 | --- | ---: | ---: | ---: |
@@ -108,16 +119,25 @@ Ask about the current game in up to 240 characters, with a limit of 30 requests 
 | Production preparation, direct API | 600 | 69 ms | 2,505 ms |
 | Production preparation, simulated AI and chat | 150 | 14 ms | 2,501 ms |
 | Pinned containers over local HTTPS and WSS | 600 | 22 ms | 2,502 ms |
+| Phase 8 direct API | 600 | 16 ms | 2,502 ms |
+| Phase 8 with simulated AI and chat | 150 | 13 ms | 2,499 ms |
+| Phase 8 local HTTPS and WSS | 600 | 18 ms | 2,502 ms |
 
 The direct 12-tick integration run checked delivery of the scored leaderboard to all 50 clients, ordering, reconnect and server restart. Latency starts just before the final database insert. The first tick during connection setup counts only toward ordering. The mixed test used three ticks after connection and also checked every chat delivery. Timings vary by machine. The external measurements below use the same delivery timestamp.
 
-The production rehearsal on x86-64 checked a locally trusted certificate, forwarded limits, ordered WSS catch-up, PostgreSQL dump and restore, persistence through container recreation and all six migrations. A separate Brave run through Caddy verified authentication, simulation, picks, rankings, unavailable moderation and local Ask. The public deployment subsequently used native ARM64 builds.
+The Phase 6 rehearsal on x86-64 checked a locally trusted certificate, forwarded limits, ordered WSS catch-up, PostgreSQL dump and restore, persistence through container recreation and all six migrations. A separate Brave run through Caddy verified authentication, simulation, picks, rankings, unavailable moderation and local Ask. The public deployment subsequently used native ARM64 builds.
 
 Playwright drove two isolated Brave sessions against the built client, local API, PostgreSQL and a simulated provider. Checks covered signup, login, prediction locking across reload, scoring, admin simulation, cross-browser chat, escaping, moderation failures, rate limits, slow responses, Ask, refusals and catch-up after going offline.
 
 Separate browser fixtures checked all sections at 15 widths from 320 to 1,440 px, including the layout breakpoint, long text, loading, empty views, failed requests, retries, keyboard selection and dialog focus. The Broadcast checks covered all three buckets, pending and failed submissions, locks across navigation and reload, reconnect, over changes and game rollover. Checks also covered focus across account, chat and question fields, including a forced-colors check. Nine sampled axe-core scans reported no violations. Physical devices, other browser engines and spoken screen-reader output remain unverified.
 
 The [real provider checks](benchmark/README.md#runtime-verification-dec-25) used the production routes and adapters with disposable data. All six moderation examples passed in the focused run. We verified stored answers, a sample of commentary generation and refill, and a successful return to real moderation after a locally injected 429. Earlier runs hit intermittent provider failures. These results span multiple runs.
+
+### Phase 8 browser evidence
+
+The Phase 8 loopback TLS rehearsal applied all eight migrations and passed backup, restore and container restart checks. Headless Brave passed installability checks, restored a local PostgreSQL score at delivery 14 after an offline reload, resumed at 15 through 18 and activated a replacement worker. A separate regression replayed 25 missed balls. Real local HTTP, WebSocket, signup, admin, predictions, rankings, chat and Ask flows passed. Tested layouts from 320 to 1,440 px and sampled axe checks.
+
+Speech, push subscription and Gemma decisions were simulated. The real Ask endpoint answered the dictated draft from local data. A real encrypted Web Push request was prepared locally. DevTools injected its plaintext into a real background worker and the resulting browser notification matched. No push service, live AI, physical phone, actual installation, spoken screen reader or public Phase 8 verification was involved.
 
 ## Public verification on December 26, 2026
 
@@ -143,7 +163,7 @@ Each run compared socket messages to stored history and verified three replayed 
 | M5 · Chat | Real moderation allowed cricket chat and blocked abuse with 422. The sixth attempt returned 429. Two subscribers received approved messages. |
 | M6 · Commentary and Ask | All 216 deliveries sampled had commentary. At the snapshot, 17 lines matched online generations for those exact facts and 93 of 222 keys had generated pairs. The top scorer matched stored bat runs. A prediction question received a refusal. |
 | M7 · Mobile and accessibility | Isolated Brave sessions, 320–1,280 px layouts, keyboard use, loading, empty rankings, browser-induced network failure and retry passed. Two axe samples found no violations. Physical phones and spoken screen-reader output remain unverified. |
-| Bonus features | Deferred. |
+| Bonus features and G2 | Local Phase 8 implementation only. Public verification pending. G1 Redis scaling remains deferred. |
 
 Workers AI availability and shared quota can vary. Commentary uses reviewed lines plus asynchronously generated alternatives. Chat fails closed when moderation is unavailable. See [operations](DEPLOYMENT.md) for monitoring and recovery.
 
@@ -160,3 +180,4 @@ Workers AI availability and shared quota can vary. Commentary uses reviewed line
 - Dec 26 — Codex prototyped three directions using one saved match state and integrated the selected Broadcast design. Browser review caught disabled styling hiding the selected range and a leaderboard refresh briefly disabling new picks. The selected style now wins, routine points refreshes run in the background and the client confirms picks against server data. No real inference was used for these checks.
 - Dec 26 — Codex clarified combined no-balls, checked scoring and browser fit, audited the routes and prepared the production stack. The proxy needed explicit one-hop trust for separate IP limits. A database-only readiness check could miss a stalled feed. Verified both fixes, anonymous and authenticated paths, container recreation, restore and 50-client local WSS delivery. No provider calls or public deployment during this work.
 - Dec 26 — Codex deployed the reviewed release, used synthetic accounts to exercise real Workers AI and verified public HTTPS, native WSS, browser behavior, reboot recovery and an isolated database restore. The owner configured the dedicated token privately. The benchmark configuration stayed separate.
+- Dec 26 — Codex added editable browser dictation and playback, an offline shell with public score recovery, device alerts and grounded recap selection. Offline testing caught a browser reporting online during failed requests. A compiled-server test caught an incompatible push import. A shutdown warning led to waiting for the last recap before closing PostgreSQL. Verified all 16 seeded innings, rejected duplicate and fabricated highlights, and reused selections across repeated rotations. No real inference or external push was used in Phase 8.

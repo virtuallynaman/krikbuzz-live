@@ -10,6 +10,20 @@ The controlled OS reboot restored all three services without operator interventi
 
 A daily timer writes an encrypted database dump at 02:15 UTC and retains the latest seven successful dumps on the VM. A separate encrypted copy was transferred off-host and restored into a disposable, network-isolated PostgreSQL instance. Off-host transfer remains an operator task. Keep the decryption key separate from the server. Check the timer, backup age and actual restore periodically. The manual dump procedure below produces **plaintext** and needs protected storage and prompt encryption.
 
+## Optional Phase 8 configuration
+
+These changes are local. The running historical release has no Phase 8 routes or worker. For a future authorized upgrade, protect a recent backup, include the generated `client/dist/sw.js`, manifest and icons, and allow migrations 007 and 008 on startup. Continue serving the root worker and HTML with revalidation. Retain the API's no-store policy. Never cache authenticated content at a proxy. A previously installed worker survives reverting a server build. For a rollback, keep serving a replacement `/sw.js` that activates, removes the Krikbuzz shell caches and unregisters if retiring the worker.
+
+**Optional Web Push** requires a stable VAPID pair and a contact URI. Generate one pair per environment. From the project root, with dependencies installed, this example writes the pair into a new private file outside the checkout. Keep it out of logs, shell arguments and Git.
+
+```sh
+(umask 077 && set -C && pnpm --filter @krikbuzz/server exec web-push generate-vapid-keys --json > "$HOME/krikbuzz-vapid.json")
+```
+
+Set `VAPID_SUBJECT` to a valid operator contact such as a `mailto:` URI. Set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` from the corresponding JSON fields in the private API environment. Compose passes these through. Only the public key reaches the client. Missing settings leave new subscriptions disabled. Rotation requires unsubscribing and opting in again. Keep browser endpoints and auth secrets private, including in backups. Allow outbound HTTPS to the supported browser push services. No paid gateway or new server is required.
+
+G2 uses the existing Workers Free configuration and shares the commentary budget. Confirm account headroom before a real test. On a physical device, verify installation, offline launch after closing the app, recovery during a game change, a worker upgrade with a draft, microphone denial and approval, speech quality, notification permission, background and closed-app delivery, click-to-focus, expiry and unsubscribe. Test a regular Android browser and a supported iPhone Home Screen installation. Verify one AI-labeled recap against stored balls. Do not infer these results from simulated provider tests.
+
 ## Rehearse without public access
 
 Use the [local prerequisites](README.md#local-setup), Docker Engine 28+ with current Compose (supports `!override` and health check start intervals), Bash, curl, OpenSSL and GNU tar. Run from the checkout root.

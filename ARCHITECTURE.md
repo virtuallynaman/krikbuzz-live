@@ -14,6 +14,12 @@ flowchart LR
   Refill --> Cache
   Refill --> Budget
   Refill --> DB
+  Node -->|committed wicket| Push[Browser push service]
+  Push --> Worker[Service worker]
+  Worker --> Browser
+  Node -->|completed innings| Recap[Verified highlight selection]
+  Recap --> DB
+  Recap --> Budget
 ```
 
 Vite supplies the development proxy. The [production configuration](DEPLOYMENT.md) runs one Node process behind Caddy with a private PostgreSQL container. This keeps fan-out local while making the VM a single point of failure. Liveness is independent of database readiness. The readiness probe reads the committed demo event and fails when it is missing or more than ten seconds old. AI availability is separate so a provider outage cannot take down scoring.
@@ -59,7 +65,7 @@ The public leaderboard aggregates scored predictions for the active game. It sor
 
 Register the socket in buffering mode before reading the committed upper bound. Stream indexed pages of 256 events up to that bound. A delivery committed during registration may be present in both history and the queue. Skip sequences already sent, close on a gap and drain the queue synchronously before switching to live. Replay pauses when the socket has over 256 KiB queued. Disconnect very slow consumers rather than growing memory without bound. Heartbeats remove dead sockets.
 
-The client starts just before the latest twelve deliveries. It advances its cursor only on a contiguous ball and reconnects from that cursor on a gap, close or ten seconds without data. It retains the current score during recovery. A full page reload fetches a fresh recent window. Replay is guaranteed by the stored history for a valid cursor, not by WebSocket transport alone.
+The client starts just before the latest twelve deliveries. It advances its cursor only on a contiguous ball and reconnects from that cursor on a gap, close or ten seconds without data. It retains the current score during recovery. A reload with a valid saved cursor requests every later event. The initial HTTP boundary keeps controls paused during stored replay. A missing or future snapshot starts with the recent window. Replay is guaranteed by the stored history for a valid cursor, not by WebSocket transport alone.
 
 ## Match centre
 
@@ -69,7 +75,7 @@ The picker uses the same next-over calculation as the server. It matches saved p
 
 The scoreboard reads the committed event. The client subtracts legal balls from the innings limit to calculate balls left, then divides runs needed by remaining balls and multiplies by six for the required rate. A result replaces the chase equation when play ends. The first innings total equals the target minus one. A recent replay can omit the first innings wicket count, so the UI displays that side’s runs alone. The over strip counts extras in team runs and leaves a delivery slot open for a wide or no-ball. Nb+1 and its spoken equivalent distinguish the automatic extra from the batter’s run. It omits the total if the recent window may have cut off part of the over.
 
-Browser offline events cancel the initial lookup or close the socket and pause retries. Coming online resumes from the in-memory cursor. The next contiguous delivery restores live controls. A network failure without a browser event still uses the socket watchdog and retry path. A full offline reload and offline writes are unsupported. Account restoration keeps the token available for retry after a temporary failure and clears it on a 401.
+Browser offline events cancel the initial lookup or close the socket and pause retries. Coming online resumes from the in-memory cursor. The next contiguous delivery restores live controls. A network failure without a browser event still uses the socket watchdog and retry path. Built clients can also read a public score across offline reloads. Offline writes are unsupported. Account restoration keeps the token available for retry after a temporary failure and clears it on a 401.
 
 Chat and Ask display progress immediately and a longer wait message after 2.5 seconds. Failed submissions keep the draft. The client never automatically resends a post. A timeout can occur after a server commit. Check chat history or the refreshed picks before retrying. An answer from an earlier game is marked stale when the loop changes.
 
@@ -89,7 +95,7 @@ One server-only adapter uses [Cloudflare Gemma 4 26B](https://developers.cloudfl
 | --- | ---: | ---: | ---: |
 | Chat moderation | 4,000 | 32 | 6 s |
 | Question classification | 2,500 | 32 | 6 s |
-| Commentary refill | 1,500 | 96 | 10 s |
+| Commentary refill and innings selection combined | 1,500 | 96 | 10 s |
 
 A PostgreSQL upsert reserves millineurons in `ai_usage` by UTC day and task before a request. Estimate one input token per UTF-8 byte plus 128 for framing and reserve the maximum completion. Reconcile against reported counts. Keep the reservation if the provider fails or usage is unknown. No transaction or connection waits on the provider. A restart preserves the daily counters. The server permits six calls in flight and 120 attempts per rolling minute in memory. A 401, 403 or 429 pauses calls for at least one minute and respects a longer numeric Retry-After. Interactive calls never retry automatically. The six-second inference deadline leaves two seconds of the browser’s eight-second timeout for the rest of a request. Slow provider responses can still time out.
 
@@ -108,6 +114,28 @@ The live transaction only selects an in-memory line by sequence and adds the fre
 The public endpoint limits requests per IP. It uses the same proxy boundary as authentication. Check vocabulary and subject before sending a normalized question to the classifier. Accept only an enumerated intent consistent with that question. Refuse unsupported subjects and conflicting labels. If AI fails, use the same narrow local subject and vocabulary checks. A bounded in-memory cache holds up to 256 successful classifications. It contains no scores.
 
 A single parameterized SQL statement joins the active match to that game's stored events, ordered by sequence. This is a small snapshot for five-over innings. The server computes and renders the answer without model-generated SQL, numbers or prose. The top scorer spans both innings and counts bat runs alone, listing ties. The last completed over includes extras and can be from the preceding innings. A partial winning over does not qualify. Score, wickets and run rate refer to the current innings. Target and runs required use the chase state. The last delivery uses its stored outcome. No data, an unset target or no completed over gets an explicit explanation.
+
+## Local Phase 8 additions
+
+### Speech and offline reads
+
+Dictation runs a single en-IN recognition session. Cancel, typing, navigation away from Ask, tab visibility changes and a 20-second timeout stop listening. Late events cannot overwrite a newer draft. Playback uses the exact answer on a separate user action. Both browser APIs are optional. [Web Speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) may use a remote engine. [Speech synthesis](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis) depends on available device voices.
+
+The build generates a stable `/sw.js` with a content-derived cache name. Its allowlist contains only compiled entry points, HTML, the [manifest and icons](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), local font and illustrations. Installation fetches the entire list without credentials. The worker cannot activate on a failed install. HTML navigation tries the network first, and hashed assets from a new release can still reach the network. Only the worker’s own obsolete shell caches are deleted. [Worker lifecycle](https://web.dev/articles/service-worker-lifecycle) checks on navigation, reconnect and hourly while visible let long-running tabs pick up changes. Activation claims tabs and offers a reload without forcing one.
+
+The worker skips authenticated requests and all API paths. It never caches runtime responses. Local storage holds up to twelve contiguous public ball events from one game under `krikbuzz.demo.v1`. The newest event supplies both the server timestamp and the resume cursor. Storage failure leaves the live page usable. A long absence can require a large replay. No chat, voice, Ask, account, push endpoint or personal pick enters either offline store. Tab-scoped login remains separate.
+
+### Wicket alerts
+
+Migration 007 stores one device subscription per endpoint with its two encryption parameters, expiry, last sequence and last send time. Protect these [capability URLs](https://developer.mozilla.org/en-US/docs/Web/API/Push_API) in database dumps. A user gesture starts [PushManager.subscribe](https://developer.mozilla.org/en-US/docs/Web/API/PushManager/subscribe) with the public VAPID key. Management requires subscription data. The server accepts only selected Google, Mozilla and Apple HTTPS push paths, rate limits writes and caps sessions at 500. Other push endpoints are unsupported.
+
+After live publication an asynchronous SQL update claims eligible recipients once per sequence and at most once per 15 minutes. Four send loops per wicket use [web-push](https://github.com/web-push-libs/web-push) with VAPID, encrypted payloads, a 45-second TTL, a shared topic and a five-second socket timeout. A shared notification tag replaces earlier wickets. Failed attempts consume the cooldown to avoid bursts. HTTP 404 and 410 retire a subscription. Expired rows are pruned on subscription and wicket processing. Stopping a session removes the server record and cancels the browser subscription. A send already in flight may still arrive. No replay or retry queue sends historical wickets.
+
+### Exactly three innings highlights
+
+Migration 008 links each recap to the final stored ball. After publication, one indexed read computes batter totals excluding extras, bowler wickets, team runs by over including extras, boundaries and scoreless deliveries. A unique insert claims the final sequence. Equivalent facts across the eight-game loop reuse an existing valid selection. The model receives only prepared headlines and highlight options. It chooses the headline and orders three distinct indices. The server rejects extra fields, invalid indices, repetitions and prose. All visible statistics come from the stored facts. This limits editorial variety while eliminating model-written numbers.
+
+The background ledger retains the name `commentary` and the same combined 1,500-neuron daily cap. The app total stays at 8,000 estimated neurons. No extra provider or viewer-triggered inference is needed. A pending or failed choice renders three local facts. The browser reads once per completed innings and retries briefly while work is pending. Graceful shutdown waits for recaps. On startup, ambiguous pending jobs become local recaps and the most recent missed finish can be recovered. A later repeat of the same facts can try again after a failed generation.
 
 ## Capacity and limits
 
