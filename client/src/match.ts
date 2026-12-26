@@ -36,11 +36,30 @@ export function situation(ball: Ball) {
   return "Mavericks batting · " + count(remaining, "ball") + " left";
 }
 
-export function outcome(b: Ball) {
+type Result = Pick<Ball, "kind" | "wicket" | "batRuns" | "runs" | "extras">;
+
+export function marker(b: Result) {
+  if (b.wicket) return "W";
+  if (b.kind === "wide") return "Wd";
+  if (b.kind === "noBall") return b.batRuns ? "Nb+" + b.batRuns : "Nb";
+  return String(b.runs);
+}
+
+export function outcome(b: Result) {
   if (b.wicket) return "Wicket";
-  if (b.kind === "wide") return "Wide";
-  if (b.kind === "noBall") return "No-ball · " + count(b.runs, "run");
-  return b.runs === 0 ? "Dot ball" : count(b.runs, "run");
+  if (b.kind !== "wide" && b.kind !== "noBall")
+    return b.runs === 0 ? "Dot ball" : count(b.runs, "run");
+  const penalty =
+    (b.kind === "wide" ? "Wide" : "No-ball") + " · " + count(b.extras, "extra");
+  if (!b.batRuns) return penalty;
+  return (
+    penalty +
+    " plus " +
+    count(b.batRuns, "run") +
+    " off the bat · " +
+    count(b.runs, "run") +
+    " total"
+  );
 }
 
 export function overSummary(feed: Ball[]) {

@@ -3,24 +3,19 @@ import {
   teams,
   oversPerInnings,
   outcome,
+  marker,
   overSummary,
   situation,
 } from "./match.ts";
 
 function Marker({ ball }: { ball: Ball }) {
-  const label = ball.wicket
-    ? "W"
-    : ball.kind === "wide"
-      ? "Wd"
-      : ball.kind === "noBall"
-        ? ball.batRuns
-          ? ball.batRuns + "Nb"
-          : "Nb"
-        : ball.runs;
+  const label = marker(ball);
   const tone = ball.wicket
     ? "wicket"
     : !ball.isLegal
-      ? "extra"
+      ? ball.batRuns
+        ? "extra combined"
+        : "extra"
       : ball.runs === 6
         ? "six"
         : ball.runs === 4

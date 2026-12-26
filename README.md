@@ -6,7 +6,7 @@ Follow a live five-over cricket simulation with ball-by-ball commentary, predict
 
 The Broadcast layout uses navy, ice blue and the original stadium illustration. The client serves a Latin subset of Adwaita Sans locally in WOFF2 format under the [SIL Open Font License](client/public/fonts/Adwaita-LICENSE.txt). Other scripts use system fonts.
 
-- The batting side appears first. The scoreboard tracks legal overs, run rate, the current over and the chase. W means wicket, Wd means wide and Nb means no-ball. A number before Nb counts bat runs. The over total includes extras.
+- The batting side appears first. The scoreboard tracks legal overs, run rate, the current over and the chase. W means wicket, `Wd` and `Nb` each add one extra without using a legal ball. `Nb+1` adds two runs, one for the no-ball and one off the bat. The over total includes extras.
 - On phones and tablets, use Feed, Predict, Ranks, Chat and Ask. On wider screens predictions and Ask stay alongside the other sections. An admin sees simulation controls in place of predictions.
 - A light blue highlight and a message confirming the range identify your locked pick. All three buttons stay disabled for that prediction window. The lock follows your account across reloads and reconnects. When that over begins, the picker moves to the next eligible over.
 - Tab to the skip link or section buttons. Enter or Space selects a section. Escape closes the account dialog. Chat and Ask keep drafts when switching sections.

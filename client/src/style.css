@@ -455,6 +455,10 @@ dialog .plain {
   color: #865001;
   background: #ffe9b3;
 }
+.marker.combined {
+  border-radius: 1rem;
+  padding-inline: 0.28rem;
+}
 .over .four {
   background: #86d2ff;
   color: #0a2750;
@@ -708,6 +712,9 @@ dialog [role="alert"] {
   }
   .deliveries {
     gap: 0.22rem;
+  }
+  .deliveries:has(.combined) {
+    gap: 0.09rem;
   }
   .marker,
   .pending {

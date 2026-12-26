@@ -2,11 +2,13 @@ import { expect, it } from "vitest";
 import { advance, type Position } from "../server/src/cricket/demo.ts";
 import {
   addBall,
+  marker,
   outcome,
   overSummary,
   predictionWindow,
   situation,
 } from "../client/src/match.ts";
+import { apply, startInnings } from "../server/src/cricket/score.ts";
 import type { Ball } from "../client/src/feed.ts";
 
 it("keeps the current game's recent deliveries and totals extras without consuming balls", () => {
@@ -111,4 +113,28 @@ it("keeps a confirmed opening pick across the change of innings or game until pl
   expect(
     predictionWindow({ ...last, gameId: 5, over: 1 }, [next]),
   ).toMatchObject({ over: 2, current: undefined, previous: next });
+});
+
+it("distinguishes penalties from additional bat runs in the strip and spoken score", () => {
+  const wide = apply(startInnings(), { kind: "wide", batRuns: 0 }).event;
+  expect([marker(wide), outcome(wide), wide.runs]).toEqual([
+    "Wd",
+    "Wide · 1 extra",
+    1,
+  ]);
+  for (const batRuns of [0, 1, 2, 3, 4, 6] as const) {
+    const { event } = apply(startInnings(), { kind: "noBall", batRuns });
+    expect(marker(event)).toBe(batRuns ? "Nb+" + batRuns : "Nb");
+    expect(event.score).toMatchObject({ runs: 1 + batRuns, legalBalls: 0 });
+    if (batRuns === 1)
+      expect(outcome(event)).toBe(
+        "No-ball · 1 extra plus 1 run off the bat · 2 runs total",
+      );
+  }
+  const winning = apply(startInnings(1), { kind: "noBall", batRuns: 4 }).event;
+  expect([marker(winning), outcome(winning), winning.runs]).toEqual([
+    "Nb",
+    "No-ball · 1 extra",
+    1,
+  ]);
 });
