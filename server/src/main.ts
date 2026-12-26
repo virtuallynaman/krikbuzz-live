@@ -1,3 +1,4 @@
+import { configurePush } from "./push.ts";
 import { Commentary, startRefill } from "./ai/commentary.ts";
 import { cloudflare, createInference } from "./ai/provider.ts";
 import { createApp } from "./app.ts";
@@ -22,6 +23,7 @@ const { server, hub, step } = createApp(
   infer,
   bank.select,
   process.env.BEHIND_CADDY === "true",
+  { push: configurePush(process.env) },
 );
 let stopRefill: (() => void) | undefined;
 let closing = false;

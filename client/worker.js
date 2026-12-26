@@ -61,3 +61,32 @@ self.addEventListener("fetch", (event) => {
     })(),
   );
 });
+
+self.addEventListener("push", (event) => {
+  const { body, seq } = event.data.json();
+  event.waitUntil(
+    self.registration.showNotification("Wicket · Krikbuzz Live", {
+      body,
+      tag: "demo-wicket",
+      data: { seq },
+      icon: "/icon-192.png",
+      renotify: false,
+    }),
+  );
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+      const match = windows.find(
+        (client) => new URL(client.url).pathname === "/",
+      );
+      if (match) return match.focus();
+      return self.clients.openWindow("/");
+    })(),
+  );
+});

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 pnpm --filter @krikbuzz/server build
+node -e "import('./server/dist/app.js')"
 compose=(docker compose)
 if ! docker compose version >/dev/null 2>&1 && [[ -x .local/docker-compose ]]; then
   compose=(.local/docker-compose)
@@ -21,10 +22,14 @@ fi
 export TEST_FEATURES_URL="postgresql://krikbuzz:$POSTGRES_PASSWORD@$address/features"
 "${compose[@]}" exec -T db createdb -U krikbuzz social
 export TEST_SOCIAL_URL="postgresql://krikbuzz:$POSTGRES_PASSWORD@$address/social"
-if [[ "${1:-}" == "social" ]]; then
+"${compose[@]}" exec -T db createdb -U krikbuzz bonus
+export TEST_BONUS_URL="postgresql://krikbuzz:$POSTGRES_PASSWORD@$address/bonus"
+if [[ "${1:-}" == "bonus" ]]; then
+  pnpm exec vitest run --reporter=verbose tests/bonus.test.ts
+elif [[ "${1:-}" == "social" ]]; then
   pnpm exec vitest run --reporter=verbose tests/social.test.ts
 elif [[ "${1:-}" == "features" ]]; then
   pnpm exec vitest run --reporter=verbose tests/features.test.ts
 else
-  pnpm exec vitest run --reporter=verbose tests/features.test.ts tests/matches.test.ts tests/social.test.ts
+  pnpm exec vitest run --reporter=verbose tests/features.test.ts tests/matches.test.ts tests/social.test.ts tests/bonus.test.ts
 fi

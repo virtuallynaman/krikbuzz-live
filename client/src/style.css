@@ -901,3 +901,18 @@ dialog [role="alert"] {
   color: inherit;
   font-size: inherit;
 }
+.commentary .heading:has(.alerts) {
+  flex-wrap: wrap;
+}
+.alerts {
+  display: contents;
+}
+.alert-settings {
+  width: 100%;
+  background: var(--soft);
+  border-radius: var(--rad);
+  padding: 0.8rem;
+}
+.alert-settings button {
+  margin: 0.5rem 0.5rem 0 0;
+}

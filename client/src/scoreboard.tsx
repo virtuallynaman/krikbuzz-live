@@ -1,3 +1,4 @@
+import { Alerts } from "./Alerts.tsx";
 import type { Ball } from "./feed.ts";
 import {
   teams,
@@ -164,7 +165,7 @@ export function Commentary({ feed }: { feed: Ball[] }) {
     <section className="panel commentary" aria-label="Commentary">
       <div className="heading">
         <h2>Ball by ball</h2>
-        <span>Newest first</span>
+        <Alerts />
       </div>
       <span className="sr" aria-live="polite" aria-atomic="true">
         {outcome(feed[0])}. {feed[0].score.runs} for {feed[0].score.wickets}.

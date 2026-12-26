@@ -1,3 +1,4 @@
+import { notifyWicket, registerPush, type Push } from "./push.ts";
 import type { SelectLine } from "./ai/commentary.ts";
 import { registerAsk } from "./ai/ask.ts";
 import { registerChat } from "./chat.ts";
@@ -32,6 +33,7 @@ export function createApp(
   },
   select?: SelectLine,
   behindCaddy = false,
+  options: { push?: Push } = {},
 ) {
   const app = express();
   // Production has exactly one ingress. Caddy replaces client-supplied X-Forwarded-For.
@@ -89,6 +91,7 @@ export function createApp(
   app.use(express.json({ limit: "8kb" }));
   const authenticate = registerAuth(app, pool, key);
   registerPredictions(app, pool, authenticate);
+  registerPush(app, pool, options.push);
   registerAsk(app, pool, infer);
   registerChat(app, pool, authenticate, infer, (message) => {
     for (const stream of streams.values()) stream.chat(message);
@@ -182,6 +185,10 @@ export function createApp(
   });
   function publish(ball: Ball) {
     for (const stream of streams.values()) stream.publish(ball);
+    if (options.push && ball.wicket)
+      void notifyWicket(pool, options.push, ball).catch(() =>
+        console.warn("Wicket alerts unavailable."),
+      );
   }
   return { server, hub, publish, step };
 }
