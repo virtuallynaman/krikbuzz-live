@@ -4,7 +4,9 @@ class Mic {
   lang = "";
   start() {}
   abort = vi.fn();
-  onresult!: (e: { results: { transcript: string }[][] }) => void;
+  onresult!: (e: {
+    results: ArrayLike<ArrayLike<{ transcript: string }>>;
+  }) => void;
   onerror!: (e: { error: string }) => void;
   onend!: () => void;
   constructor() {
