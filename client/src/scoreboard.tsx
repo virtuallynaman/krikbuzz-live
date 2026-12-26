@@ -68,7 +68,7 @@ export function Scoreboard({ feed, status }: { feed: Ball[]; status: string }) {
       <h1 className="sr">
         {teams[0].name} versus {teams[1].name}
       </h1>
-      <div className="stadium">
+      <div className="ground">
         <div className="fixture">
           <span className={live ? "live" : "connection"} role="status">
             {status}
@@ -87,55 +87,52 @@ export function Scoreboard({ feed, status }: { feed: Ball[]; status: string }) {
                     alt=""
                     src={i === 0 ? "/mavericks.svg" : "/blazers.svg"}
                   />
-                  <div>
-                    <div className="team-name">{teams[i].name}</div>
-                    {i === batting ? (
-                      <div className="score">
-                        <strong aria-hidden="true">
-                          {ball.score.runs}/{ball.score.wickets}
-                        </strong>
-                        <span aria-hidden="true">{ball.score.overs} ov</span>
-                        <span className="sr">
-                          {ball.score.runs} runs for {ball.score.wickets}{" "}
-                          wickets after {ball.score.overs} overs
-                        </span>
-                      </div>
-                    ) : ball.target !== null ? (
-                      <div className="score previous">
-                        <strong>{ball.target - 1}</strong> runs
-                      </div>
-                    ) : (
-                      <div className="waiting">Yet to bat</div>
-                    )}
-                  </div>
+                  <div className="team-name">{teams[i].name}</div>
+                  {i === batting ? (
+                    <div className="score">
+                      <strong aria-hidden="true">
+                        {ball.score.runs}/{ball.score.wickets}
+                      </strong>
+                      <span aria-hidden="true">{ball.score.overs} ov</span>
+                      <span className="sr">
+                        {ball.score.runs} runs for {ball.score.wickets} wickets
+                        after {ball.score.overs} overs
+                      </span>
+                    </div>
+                  ) : ball.target !== null ? (
+                    <div className="score previous">
+                      <strong>{ball.target - 1}</strong>
+                      <span>runs</span>
+                    </div>
+                  ) : (
+                    <div className="waiting">Yet to bat</div>
+                  )}
                 </div>
               ))}
               <span className="vs" aria-hidden="true">
-                VS
+                vs
               </span>
             </div>
             <p className="situation">{situation(ball)}</p>
             <div className="rates">
+              {ball.target !== null && (
+                <span>
+                  Target <b>{ball.target}</b>
+                </span>
+              )}
               <span>
                 Run rate <b>{ball.score.runRate.toFixed(2)}</b>
               </span>
-              {ball.target !== null && (
-                <>
-                  <span>
-                    Target <b>{ball.target}</b>
-                  </span>
-                  {!ball.gameEnded && remaining > 0 && (
-                    <span>
-                      Required<span className="sr"> run rate</span>{" "}
-                      <b>
-                        {(
-                          ((ball.target - ball.score.runs) * 6) /
-                          remaining
-                        ).toFixed(2)}
-                      </b>
-                    </span>
-                  )}
-                </>
+              {ball.target !== null && !ball.gameEnded && remaining > 0 && (
+                <span>
+                  Required<span className="sr"> run rate</span>{" "}
+                  <b>
+                    {(
+                      ((ball.target - ball.score.runs) * 6) /
+                      remaining
+                    ).toFixed(2)}
+                  </b>
+                </span>
               )}
             </div>
           </>
@@ -179,12 +176,20 @@ export function Commentary({ feed }: { feed: Ball[] }) {
             {i > 0 && feed[i - 1].innings !== b.innings && (
               <div className="divider">First innings · {b.battingTeam}</div>
             )}
+            {i > 0 && b.overComplete && (
+              <div className="divider over-line">
+                <b>End of over {b.over}</b>
+                <span>
+                  {b.score.runs}/{b.score.wickets}
+                </span>
+              </div>
+            )}
             <div className="delivery">
               <span className="number">
                 {b.over - 1}.{b.ball}
               </span>
               <Marker ball={b} />
-              <div>
+              <div className="copy">
                 <b>
                   {b.bowler} to {b.batter}
                 </b>

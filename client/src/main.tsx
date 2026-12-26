@@ -87,8 +87,8 @@ function MatchCentre() {
       )}
       <header>
         <div className="wrap top">
-          <div className="logo">
-            <img src="/ball.svg" width="40" height="30" alt="" />
+          <div className="brand">
+            <img src="/ball.svg" width="40" height="32" alt="" />
             Krikbuzz <em>Live</em>
           </div>
           <Account account={account} offline={status === "Offline"} />
@@ -107,9 +107,15 @@ function MatchCentre() {
                     key={id}
                     aria-pressed={selected === id}
                     aria-controls={id}
-                    onClick={() => setView(id)}
+                    onClick={(event) => {
+                      setView(id);
+                      // A sticky section switch should show the start of the new panel.
+                      const layout = event.currentTarget.closest(".layout");
+                      if (layout && layout.getBoundingClientRect().top < 0)
+                        layout.scrollIntoView();
+                    }}
                   >
-                    <Icon name={id} />
+                    {wide && <Icon name={id} />}
                     {wide ? name : label}
                     {!wide && label !== "Admin" && (
                       <span className="sr"> · {name}</span>
