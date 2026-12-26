@@ -96,3 +96,11 @@ it("isolates chat by match and leaves the replay cursor untouched", async () => 
   );
   expect(messages).toEqual([{ type: "chat", message }, ball(11)]);
 });
+
+it("applies the slow-consumer bound to leaderboard broadcasts too", () => {
+  const { socket, messages } = client();
+  socket.bufferedAmount = 1024 * 1024 + 1;
+  new Stream(socket).board({ gameId: 1, throughSeq: 1, leaderboard: [] });
+  expect(socket.readyState).toBe(3);
+  expect(messages).toEqual([]);
+});

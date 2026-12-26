@@ -31,24 +31,30 @@ export function createApp(
     throw Error("AI disabled");
   },
   select?: SelectLine,
+  behindCaddy = false,
 ) {
   const app = express();
+  // Production has exactly one ingress. Caddy replaces client-supplied X-Forwarded-For.
+  if (behindCaddy) app.set("trust proxy", 1);
   app.disable("x-powered-by");
+  app.set("etag", false);
+  app.use("/api", (_req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  });
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok" });
   });
   app.get("/api/ready", async (_req, res) => {
     try {
-      await pool.query("SELECT 1");
+      const demo = (await listMatches(pool)).find((m) => m.id === "demo");
+      const last = demo?.lastBall?.recordedAt;
+      if (!Number.isFinite(last) || Date.now() - last > 10000)
+        throw Error("Waiting for the simulator");
       res.json({ status: "ready" });
     } catch {
       res.status(503).json({ status: "unavailable" });
     }
-  });
-  app.set("etag", false);
-  app.use("/api/matches", (_req, res, next) => {
-    res.set("Cache-Control", "no-store");
-    next();
   });
   app.get("/api/matches", async (_req, res) => {
     res.json({ matches: await listMatches(pool) });
@@ -146,6 +152,7 @@ export function createApp(
       url.searchParams.getAll("since").length > 1 ||
       url.searchParams.getAll("matchId").length !== 1
     ) {
+      socket.on("error", () => socket.destroy());
       socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
       return;
     }

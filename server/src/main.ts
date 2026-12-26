@@ -16,7 +16,13 @@ const config = cloudflare(process.env);
 if (!config) console.warn("Workers AI disabled. Chat posting unavailable.");
 const infer = createInference(pool, config);
 const bank = new Commentary();
-const { server, hub, step } = createApp(pool, undefined, infer, bank.select);
+const { server, hub, step } = createApp(
+  pool,
+  undefined,
+  infer,
+  bank.select,
+  process.env.BEHIND_CADDY === "true",
+);
 let stopRefill: (() => void) | undefined;
 let closing = false;
 void bank

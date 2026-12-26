@@ -23,8 +23,14 @@ export class Stream {
     this.cursor = since;
     this.pending = since === undefined ? null : [];
   }
+  private writable() {
+    if (this.socket.readyState !== WebSocket.OPEN) return false;
+    if (this.socket.bufferedAmount <= 1024 * 1024) return true;
+    this.socket.terminate();
+    return false;
+  }
   private send(ball: Ball) {
-    if (this.socket.readyState !== WebSocket.OPEN) return;
+    if (!this.writable()) return;
     if (this.cursor !== undefined) {
       if (ball.seq <= this.cursor) return;
       if (ball.seq !== this.cursor + 1) {
@@ -32,22 +38,12 @@ export class Stream {
         return;
       }
     }
-    if (this.socket.bufferedAmount > 1024 * 1024) {
-      this.socket.terminate();
-      return;
-    }
     this.socket.send(JSON.stringify(ball));
     this.cursor = ball.seq;
   }
   chat(message: Chat) {
     // Chat is independent of ball replay and has its own recent-history endpoint.
-    if (
-      message.matchId !== this.matchId ||
-      this.socket.readyState !== WebSocket.OPEN
-    )
-      return;
-    if (this.socket.bufferedAmount > 1024 * 1024)
-      return this.socket.terminate();
+    if (message.matchId !== this.matchId || !this.writable()) return;
     this.socket.send(JSON.stringify({ type: "chat", message }));
   }
   board(board: Board) {
@@ -55,8 +51,8 @@ export class Stream {
       this.latestBoard = board;
       return;
     }
-    if (this.socket.readyState === WebSocket.OPEN)
-      this.socket.send(JSON.stringify({ type: "leaderboard", ...board }));
+    if (!this.writable()) return;
+    this.socket.send(JSON.stringify({ type: "leaderboard", ...board }));
   }
   publish(ball: Ball) {
     if (this.pending) {

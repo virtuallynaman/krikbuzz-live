@@ -41,6 +41,7 @@ describe.skipIf(!url)("disposable PostgreSQL match", () => {
       ).json()
     ).balls;
   it("migrates once and serves an empty match", async () => {
+    expect((await fetch(base + "/api/ready")).status).toBe(503);
     expect(await listing()).toMatchObject({
       id: "demo",
       lastSeq: 0,
@@ -71,6 +72,7 @@ describe.skipIf(!url)("disposable PostgreSQL match", () => {
       expect((await pool.query("SELECT * FROM " + name)).rowCount).toBe(0);
     }
     expect((await recordBall(pool)).seq).toBe(1);
+    expect((await fetch(base + "/api/ready")).status).toBe(200);
   });
   it("serializes competing transactions through loops and paginates an immutable snapshot", async () => {
     for (let i = 0; i < 35; i++)

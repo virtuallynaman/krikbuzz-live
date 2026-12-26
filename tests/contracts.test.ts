@@ -40,3 +40,40 @@ it("rejects malformed cursors", async () => {
   await once(socket, "error");
   expect(hub.clients.size).toBe(0);
 });
+
+it("uses only the closest forwarded address behind the single trusted proxy", async () => {
+  const pool = database("postgresql://127.0.0.1:1/unavailable");
+  const { server: proxied } = createApp(
+    pool,
+    undefined,
+    undefined,
+    undefined,
+    true,
+  );
+  proxied.listen(0, "127.0.0.1");
+  await once(proxied, "listening");
+  try {
+    const address = proxied.address();
+    if (!address || typeof address === "string") throw Error();
+    for (const route of ["/auth/login", "/matches/demo/ask"]) {
+      const remaining = async (ip: string) => {
+        const res = await fetch(
+          "http://127.0.0.1:" + address.port + "/api" + route,
+          {
+            method: "POST",
+            headers: { "X-Forwarded-For": ip },
+          },
+        );
+        expect(res.status).toBe(400);
+        expect(res.headers.get("cache-control")).toBe("no-store");
+        return res.headers.get("ratelimit-remaining");
+      };
+      expect(await remaining("192.0.2.1")).toBe("29");
+      expect(await remaining("192.0.2.2, 192.0.2.1")).toBe("28");
+      expect(await remaining("192.0.2.2")).toBe("29");
+    }
+  } finally {
+    proxied.close();
+    await pool.end();
+  }
+});

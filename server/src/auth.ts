@@ -78,18 +78,12 @@ export function registerAuth(app: Express, pool: Database, key: Uint8Array) {
     legacyHeaders: false,
     message: { error: "Too many attempts. Try again in a minute." },
   });
-  app.use("/api/auth", (_req, res, next) => {
-    res.set("Cache-Control", "no-store");
-    next();
-  });
   app.post("/api/auth/signup", limit, async (req, res) => {
     const parsed = signup.safeParse(req.body);
     if (!parsed.success) {
-      res
-        .status(400)
-        .json({
-          error: "Use a valid email, name and 8–128 character password.",
-        });
+      res.status(400).json({
+        error: "Use a valid email, name and 8–128 character password.",
+      });
       return;
     }
     const { email, password, name } = parsed.data;
