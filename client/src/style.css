@@ -897,3 +897,7 @@ dialog [role="alert"] {
 .voice button {
   padding-inline: 0;
 }
+.warning time {
+  color: inherit;
+  font-size: inherit;
+}

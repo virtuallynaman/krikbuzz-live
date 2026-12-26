@@ -147,8 +147,12 @@ export function Scoreboard({ feed, status }: { feed: Ball[]; status: string }) {
       {ball && <Over feed={feed} />}
       {ball && !live && (
         <div className="warning" role="status">
-          {status === "Offline" ? "You’re offline." : "Reconnecting…"} Showing
-          the last score. Missed balls will update automatically.
+          {status === "Offline" ? "Offline · retrying." : "Reconnecting…"} Last
+          updated{" "}
+          <time dateTime={new Date(ball.recordedAt).toISOString()}>
+            {new Date(ball.recordedAt).toLocaleString()}
+          </time>
+          . Missed balls will update automatically.
         </div>
       )}
     </section>

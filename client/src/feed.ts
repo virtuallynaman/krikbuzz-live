@@ -10,8 +10,10 @@ export function follow(
   status: (label: string) => void,
   onBoard?: (board: Board) => void,
   onChat?: (message: Chat) => void,
+  savedCursor?: number,
 ) {
   let last: number | undefined;
+  let boundary = 0;
   let closed = false;
   let offline = typeof window !== "undefined" && !window.navigator.onLine;
   let lookup: AbortController | undefined;
@@ -22,7 +24,7 @@ export function follow(
   function reconnect() {
     if (closed || offline) return;
     clearTimeout(watchdog);
-    status("Reconnecting…");
+    status(savedCursor !== undefined ? "Offline" : "Reconnecting…");
     retry = setTimeout(connect, delay);
     delay = Math.min(8000, delay * 2);
   }
@@ -42,7 +44,12 @@ export function follow(
         if (controller.signal.aborted) return;
         const match = data.matches.find((m: { id: string }) => m.id === "demo");
         if (!Number.isSafeInteger(match?.lastSeq)) throw Error();
-        last = Math.max(0, match.lastSeq - 12);
+        boundary = match.lastSeq;
+        last =
+          savedCursor !== undefined && savedCursor <= boundary
+            ? savedCursor
+            : Math.max(0, boundary - 12);
+        savedCursor = undefined;
       }
       if (closed || offline) return;
       const ws = new WebSocket(
@@ -85,7 +92,7 @@ export function follow(
         last = ball.seq;
         receive(ball);
         delay = 500;
-        status("Live");
+        if (last >= boundary) status("Live");
         watch();
       };
       ws.onclose = ({ code }) => {

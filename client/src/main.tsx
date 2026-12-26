@@ -8,6 +8,8 @@ import { follow, type Ball } from "./feed.ts";
 import { addBall } from "./match.ts";
 import { Scoreboard, Commentary } from "./scoreboard.tsx";
 import { Icon } from "./icon.tsx";
+import { readScore, saveScore } from "./offline.ts";
+import { registerWorker } from "./pwa.ts";
 import "./style.css";
 
 const views = [
@@ -34,7 +36,11 @@ function MatchCentre() {
   const [status, setStatus] = useState("Connecting…");
   const live = status === "Live";
   const chat = useChat(status);
-  const [feed, setFeed] = useState<Ball[]>([]);
+  const [snapshot] = useState(() => (import.meta.env.PROD ? readScore() : []));
+  const [feed, setFeed] = useState<Ball[]>(snapshot);
+  useEffect(() => {
+    if (import.meta.env.PROD && feed !== snapshot) saveScore(feed);
+  }, [feed, snapshot]);
   const [view, setView] = useState<View>("feed");
   const [wide, setWide] = useState(
     () => matchMedia("(min-width: 56rem)").matches,
@@ -55,8 +61,9 @@ function MatchCentre() {
         setStatus,
         updateBoard,
         chat.receive,
+        snapshot[0]?.seq,
       ),
-    [chat.receive],
+    [chat.receive, snapshot],
   );
   const latest = feed[0];
   useEffect(() => {
@@ -176,4 +183,5 @@ function MatchCentre() {
     </>
   );
 }
+registerWorker();
 createRoot(document.getElementById("root")!).render(<MatchCentre />);
