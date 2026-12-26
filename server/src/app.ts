@@ -185,16 +185,26 @@ export function createApp(
       }
     });
   });
+  const recaps = new Set<Promise<void>>();
   function publish(ball: Ball) {
     for (const stream of streams.values()) stream.publish(ball);
-    if (options.summaries && ball.inningsEnded)
-      void summarize(pool, infer, ball).catch(() =>
+    if (options.summaries && ball.inningsEnded) {
+      const job = summarize(pool, infer, ball).catch(() =>
         console.warn("Innings recap unavailable."),
       );
+      recaps.add(job);
+      void job.then(() => recaps.delete(job));
+    }
     if (options.push && ball.wicket)
       void notifyWicket(pool, options.push, ball).catch(() =>
         console.warn("Wicket alerts unavailable."),
       );
   }
-  return { server, hub, publish, step };
+  return {
+    server,
+    hub,
+    publish,
+    step,
+    finishRecaps: () => Promise.all(recaps),
+  };
 }

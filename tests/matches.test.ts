@@ -214,5 +214,11 @@ describe.skipIf(!url)("disposable PostgreSQL match", () => {
     });
     expect(prediction.status).toBe(201);
     await exerciseFans(url!, lastSeq, user.id);
+    // The last test connection closes immediately after a delivery, sometimes an innings end.
+    const { rows } = await pool.query(`SELECT s.source FROM balls b
+      LEFT JOIN innings_summaries s USING (match_id,seq)
+      WHERE b.match_id='demo' AND b.event @> '{"inningsEnded":true}'
+      ORDER BY b.seq DESC LIMIT 1`);
+    expect(rows[0].source).toBe("local");
   }, 60000);
 });

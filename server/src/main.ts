@@ -18,7 +18,7 @@ const config = cloudflare(process.env);
 if (!config) console.warn("Workers AI disabled. Chat posting unavailable.");
 const infer = createInference(pool, config);
 const bank = new Commentary();
-const { server, hub, step } = createApp(
+const { server, hub, step, finishRecaps } = createApp(
   pool,
   undefined,
   infer,
@@ -26,7 +26,7 @@ const { server, hub, step } = createApp(
   process.env.BEHIND_CADDY === "true",
   { push: configurePush(process.env), summaries: true },
 );
-void recoverSummary(pool, config ? infer : undefined).catch(() =>
+const recovery = recoverSummary(pool, config ? infer : undefined).catch(() =>
   console.warn("Recap recovery unavailable."),
 );
 let stopRefill: (() => void) | undefined;
@@ -50,7 +50,10 @@ function shutdown() {
   stopRefill?.();
   stop?.();
   for (const client of hub.clients) client.terminate();
-  server.close(() => void pool.end());
+  server.close(async () => {
+    await Promise.all([recovery, finishRecaps()]);
+    await pool.end();
+  });
 }
 process.once("SIGTERM", shutdown);
 process.once("SIGINT", shutdown);
