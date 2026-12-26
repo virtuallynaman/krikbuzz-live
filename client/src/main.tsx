@@ -9,6 +9,7 @@ import { addBall } from "./match.ts";
 import { Scoreboard, Commentary } from "./scoreboard.tsx";
 import { Icon } from "./icon.tsx";
 import { readScore, saveScore } from "./offline.ts";
+import { Recap } from "./Recap.tsx";
 import { registerWorker } from "./pwa.ts";
 import "./style.css";
 
@@ -133,6 +134,7 @@ function MatchCentre() {
             </nav>
             <div className="primary-view">
               <div id="feed" hidden={selected !== "feed"}>
+                <Recap ball={latest} live={live} />
                 <Commentary feed={feed} />
               </div>
               <div id="ranks" hidden={selected !== "ranks"}>

@@ -1,3 +1,6 @@
+import { recoverSummary, summarize } from "../server/src/ai/summary.ts";
+import { createInference, type Infer } from "../server/src/ai/provider.ts";
+import { recordBall } from "../server/src/db/matches.ts";
 import { once } from "node:events";
 import { randomBytes, createECDH } from "node:crypto";
 import { expect, it, describe, vi, beforeAll, afterAll } from "vitest";
@@ -34,13 +37,14 @@ describe.skipIf(!url)("local bonuses", () => {
   const pool = database(url ?? "postgresql://127.0.0.1:1/unused");
   const send = vi.fn<Push["send"]>().mockResolvedValue({});
   const push = { send, publicKey: "test" };
+  const infer = vi.fn<Infer>();
   const { server, step } = createApp(
     pool,
     randomBytes(32),
-    undefined,
+    infer,
     undefined,
     false,
-    { push },
+    { push, summaries: true },
   );
   let base: string;
   beforeAll(async () => {
@@ -86,5 +90,56 @@ describe.skipIf(!url)("local bonuses", () => {
     await post("unsubscribe");
     await notifyWicket(pool, push, { ...ball, seq: ball.seq + 3 });
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("persists the ordered recap once, keeps play moving, rejects invented numbers and reuses the rotation", async () => {
+    const read = async () =>
+      (await (await fetch(base + "/summary")).json()).summary;
+    expect(await read()).toBeNull();
+    const pending = Promise.withResolvers<unknown>();
+    infer.mockReturnValueOnce(pending.promise);
+    let ball = await step();
+    while (!ball.inningsEnded) ball = await step();
+    await expect.poll(() => infer.mock.calls.length).toBe(1);
+    expect((await read()).pending).toBe(true);
+    expect((await step()).seq).toBe(ball.seq + 1);
+    await summarize(pool, infer, ball);
+    pending.resolve({ headline: 1, highlights: [2, 0, 1] });
+    await expect.poll(async () => (await read()).ai).toBe(true);
+    const first = await read();
+    expect(first.highlights).toEqual([
+      "Akash took 2 wickets.",
+      "Aarav scored 14 runs off the bat.",
+      "Over 2 brought 14 runs.",
+    ]);
+    expect(first.headline).toContain("Target set at 45");
+    await recoverSummary(pool, infer);
+    expect(infer).toHaveBeenCalledOnce();
+    expect(await read()).toEqual(first);
+    infer.mockResolvedValueOnce({ headline: 0, highlights: [1, 2, 999] });
+    do {
+      ball = await step();
+    } while (!ball.inningsEnded);
+    await expect.poll(async () => (await read()).seq).toBe(ball.seq);
+    await expect.poll(async () => (await read()).pending).toBe(false);
+    const fallback = await read();
+    expect(fallback.ai).toBe(false);
+    expect(fallback.highlights).toHaveLength(3);
+    expect(JSON.stringify(fallback)).not.toContain("999");
+    do {
+      ball = await recordBall(pool);
+    } while (ball.gameId !== 9 || !ball.inningsEnded);
+    await summarize(pool, infer, ball);
+    expect((await read()).highlights).toEqual(first.highlights);
+    expect(infer).toHaveBeenCalledTimes(2);
+  }, 20000);
+  it("cannot spend interactive quota or expand the shared background ceiling", async () => {
+    await pool.query(
+      "INSERT INTO ai_usage VALUES((now() AT TIME ZONE 'UTC')::date,'commentary',1,1500000)",
+    );
+    const send = vi.fn();
+    const ai = createInference(pool, { account: "fake", token: "fake" }, send);
+    await expect(ai("summary", "test")).rejects.toThrow("budget");
+    expect(send).not.toHaveBeenCalled();
   });
 });

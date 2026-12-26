@@ -1,7 +1,7 @@
 import type { Database } from "../db/database.ts";
 
 const budgets = { chat: 4000, ask: 2500, commentary: 1500 };
-type Task = keyof typeof budgets;
+type Task = keyof typeof budgets | "summary";
 export type Infer = (task: Task, prompt: string) => Promise<unknown>;
 export const model = "@cf/google/gemma-4-26b-a4b-it";
 
@@ -24,6 +24,8 @@ function cost(input: number, output: number) {
 // Reserve before fetch, including concurrent calls. A crash, timeout or missing
 // usage leaves the conservative reservation charged until midnight UTC.
 async function reserve(pool: Database, task: Task, amount: number) {
+  // Summaries and commentary share the original background allowance.
+  if (task === "summary") task = "commentary";
   const cap = budgets[task] * 1000;
   if (amount > cap) throw Error("AI budget exceeded");
   const {
@@ -69,7 +71,8 @@ export function createInference(
     active++;
     calls.push(now);
     try {
-      const tokens = task === "commentary" ? 96 : 32;
+      const background = task === "commentary" || task === "summary";
+      const tokens = background ? 96 : 32;
       const reconcile = await reserve(
         pool,
         task,
@@ -83,7 +86,7 @@ export function createInference(
         {
           method: "POST",
           redirect: "error",
-          signal: AbortSignal.timeout(task === "commentary" ? 10000 : 6000),
+          signal: AbortSignal.timeout(background ? 10000 : 6000),
           headers: {
             "Content-Type": "application/json",
             Authorization: "Bearer " + config.token,

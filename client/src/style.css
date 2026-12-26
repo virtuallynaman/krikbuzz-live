@@ -916,3 +916,28 @@ dialog [role="alert"] {
 .alert-settings button {
   margin: 0.5rem 0.5rem 0 0;
 }
+.recap {
+  background: var(--soft);
+  color: var(--ink);
+  padding: 1rem var(--pad);
+  border-bottom: 1px solid var(--line);
+  font-size: 0.92rem;
+}
+.recap summary {
+  cursor: pointer;
+  color: var(--action);
+  font-weight: 650;
+}
+.recap strong {
+  display: block;
+  color: var(--ink);
+  margin-top: 0.25rem;
+  font-weight: 600;
+}
+.recap ul {
+  padding-left: 1.25rem;
+  margin: 0.6rem 0 0;
+}
+.recap li + li {
+  margin-top: 0.25rem;
+}

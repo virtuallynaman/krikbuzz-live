@@ -1,3 +1,4 @@
+import { recoverSummary } from "./ai/summary.ts";
 import { configurePush } from "./push.ts";
 import { Commentary, startRefill } from "./ai/commentary.ts";
 import { cloudflare, createInference } from "./ai/provider.ts";
@@ -23,7 +24,10 @@ const { server, hub, step } = createApp(
   infer,
   bank.select,
   process.env.BEHIND_CADDY === "true",
-  { push: configurePush(process.env) },
+  { push: configurePush(process.env), summaries: true },
+);
+void recoverSummary(pool, config ? infer : undefined).catch(() =>
+  console.warn("Recap recovery unavailable."),
 );
 let stopRefill: (() => void) | undefined;
 let closing = false;
