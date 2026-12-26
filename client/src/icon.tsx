@@ -5,7 +5,6 @@ const paths = {
     "M7 3h10v6a5 5 0 0 1-10 0ZM7 5H3v2q0 5 5 5m9-7h4v2q0 5-5 5m-4 2v6m-5 1h10",
   chat: "M21 11a9 8 0 0 1-9 8q-2 0-4-.75L3 21l1.4-5.5A9 8 0 1 1 21 11Zm-13 0h.2m3.8 0h.2m3.8 0h.2",
   ask: "M10 3q1 9 9 10-8 1-9 9-1-8-8-9 7-1 8-10ZM19 2v6m-3-3h6",
-  check: "M5 12l5 5L20 7",
   close: "M6 6l12 12M18 6 6 18",
 };
 export function Icon({ name }: { name: keyof typeof paths }) {

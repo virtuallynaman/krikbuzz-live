@@ -130,7 +130,6 @@ export function Predict({
             aria-pressed={current?.bucket === b}
             onClick={() => choose(b)}
           >
-            {current?.bucket === b && <Icon name="check" />}
             {b}
           </button>
         ))}

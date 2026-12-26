@@ -8,7 +8,7 @@ The Broadcast layout uses navy, ice blue and the original stadium illustration. 
 
 - The batting side appears first. The scoreboard tracks legal overs, run rate, the current over and the chase. W means wicket, Wd means wide and Nb means no-ball. A number before Nb counts bat runs. The over total includes extras.
 - On phones and tablets, use Feed, Predict, Ranks, Chat and Ask. On wider screens predictions and Ask stay alongside the other sections. An admin sees simulation controls in place of predictions.
-- A checkmark on a blue button and the confirmed range identify your locked pick. All three buttons stay disabled for that prediction window. The lock follows your account across reloads and reconnects. When that over begins, the picker moves to the next eligible over.
+- A light blue highlight and a message confirming the range identify your locked pick. All three buttons stay disabled for that prediction window. The lock follows your account across reloads and reconnects. When that over begins, the picker moves to the next eligible over.
 - Tab to the skip link or section buttons. Enter or Space selects a section. Escape closes the account dialog. Chat and Ask keep drafts when switching sections.
 - When connectivity drops, leave the tab open. The last score stays visible, live actions pause and the browser catches up automatically. Reloading requires a connection.
 
