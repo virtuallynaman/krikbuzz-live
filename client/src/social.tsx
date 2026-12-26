@@ -3,6 +3,8 @@ import { match, message, request } from "./api.ts";
 import { mergeChat, type Chat } from "./feed.ts";
 import { Icon } from "./icon.tsx";
 
+import { Voice } from "./VoiceControls.tsx";
+
 const chatPath = match + "/chat";
 export function useChat(status: string) {
   const [rows, setRows] = useState<Chat[]>([]);
@@ -161,7 +163,15 @@ export function FanChat({
   );
 }
 
-export function Ask({ gameId, live }: { gameId: number; live: boolean }) {
+export function Ask({
+  gameId,
+  live,
+  visible,
+}: {
+  gameId: number;
+  live: boolean;
+  visible: boolean;
+}) {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<{ game: number; text: string }>();
   const [busy, setBusy] = useState(false);
@@ -233,6 +243,16 @@ export function Ask({ gameId, live }: { gameId: number; live: boolean }) {
           Ask
         </button>
       </form>
+      <Voice
+        enabled={live && visible && !busy}
+        draft={question}
+        answer={answer?.game === gameId ? answer.text : undefined}
+        setDraft={(text) => {
+          setQuestion(text);
+          setAnswer(undefined);
+          setError("");
+        }}
+      />
       <Pending busy={busy}>Checking match data…</Pending>
       <p className="answer" role="status">
         {answer &&

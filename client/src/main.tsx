@@ -163,7 +163,11 @@ function MatchCentre() {
                 )}
               </div>
               <div id="ask" hidden={!wide && selected !== "ask"}>
-                <Ask gameId={latest.gameId} live={live} />
+                <Ask
+                  visible={wide || selected === "ask"}
+                  gameId={latest.gameId}
+                  live={live}
+                />
               </div>
             </div>
           </div>

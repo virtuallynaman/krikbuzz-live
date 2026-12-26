@@ -884,3 +884,16 @@ dialog [role="alert"] {
     border-bottom: 3px solid Highlight;
   }
 }
+.voice,
+.voice button {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+.voice {
+  justify-content: space-between;
+}
+.voice button {
+  padding-inline: 0;
+}
