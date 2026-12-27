@@ -1,18 +1,22 @@
 # Operating Krikbuzz Live
 
-One Linux ARM64 host runs Caddy, **one** Node API with the simulator and PostgreSQL 18. The client uses the page origin for HTTPS and WSS. Only Caddy publishes ports. The [live demo](https://krikbuzz.duckdns.org/) launched on December 26, 2026. See [external results](README.md#public-verification-on-december-26-2026).
+One Linux ARM64 host runs Caddy, **one** Node API with the simulator and PostgreSQL 18. The client uses the page origin for HTTPS and WSS. Only Caddy publishes ports. The [live demo](https://krikbuzz.duckdns.org/) launched on December 26, 2026. See [external results](README.md#public-verification-on-december-27-2026).
 
 ## Running deployment
 
-The verified release is `d274b3f` on Ubuntu 24.04 ARM64 in Mumbai. Docker Engine 29.10.2, Compose 5.8.1 and Buildx 0.39.1 built and ran the pinned stack. The API runs as UID 1000. PostgreSQL initialized its restricted application login. The API applied migrations 001–006. Only the web container publishes ports. The initial Let's Encrypt certificate expires March 26, 2027. Keep its persistent data and automatic renewal enabled.
+The verified release is `0d0c09f` on Ubuntu 24.04 ARM64 in Mumbai. Docker Engine 29.10.2, Compose 5.8.1 and Buildx 0.39.1 built and ran the pinned stack. The API runs as UID 1000. PostgreSQL initialized its restricted application login. The API applied migrations 001–008. Only the web container publishes ports. The initial Let's Encrypt certificate expires March 26, 2027. Keep its persistent data and automatic renewal enabled.
 
-The controlled OS reboot restored all three services without operator intervention. Public readiness returned 35 seconds after scheduling the reboot. The longest delivery gap was 22.617 seconds. Ordinary delivery intervals and measured fan-out appear separately in the public results. A busy post-reboot sample showed about 120 MiB for the API, 61 MiB for Caddy, 53 MiB for PostgreSQL and 17% root disk use. Monitor trends and CPU credits throughout the evaluation window.
+On December 26 the controlled OS reboot restored all three services without operator intervention. Public readiness returned 35 seconds after scheduling the reboot. The longest delivery gap was 22.617 seconds. Ordinary delivery intervals and measured fan-out appear separately in the public results. A busy post-reboot sample showed about 120 MiB for the API, 61 MiB for Caddy, 53 MiB for PostgreSQL and 17% root disk use. Monitor trends and CPU credits throughout the evaluation window.
+
+The December 27 upgrade replaced only the API and web containers. The delivery interval across the API change was 1,673 ms. The database container and existing volumes stayed in place. **Keep the previous release directory** while the database still mounts its initialization SQL. The pre-upgrade and post-upgrade encrypted dumps both restored off-host. The updated private environment was encrypted separately and verified against the host.
+
+At 03:16 UTC the host had 1,188 MiB of available RAM and 19 GiB of free disk space. The API used about 65 MiB, Caddy 19 MiB and PostgreSQL 79 MiB in one sample. All services were healthy. Check the ledger and recap sources separately because readiness can stay green during AI fallback.
 
 A daily timer writes an encrypted database dump at 02:15 UTC and retains the latest seven successful dumps on the VM. A separate encrypted copy was transferred off-host and restored into a disposable, network-isolated PostgreSQL instance. Off-host transfer remains an operator task. Keep the decryption key separate from the server. Check the timer, backup age and actual restore periodically. The manual dump procedure below produces **plaintext** and needs protected storage and prompt encryption.
 
 ## Optional Phase 8 configuration
 
-These changes are local. The running historical release has no Phase 8 routes or worker. For a future authorized upgrade, protect a recent backup, include the generated `client/dist/sw.js`, manifest and icons, and allow migrations 007 and 008 on startup. Continue serving the root worker and HTML with revalidation. Retain the API's no-store policy. Never cache authenticated content at a proxy. A previously installed worker survives reverting a server build. For a rollback, keep serving a replacement `/sw.js` that activates, removes the Krikbuzz shell caches and unregisters if retiring the worker.
+The December 27 deployment includes stable VAPID settings, the generated `client/dist/sw.js`, manifest, icons and both additional migrations. Preserve the key pair when updating this installation. Use the generation example below only for a new environment. Continue serving the root worker and HTML with revalidation. Retain the API's no-store policy. Never cache authenticated content at a proxy. A previously installed worker survives reverting a server build. For a rollback, keep serving a replacement `/sw.js` that activates, removes the Krikbuzz shell caches and unregisters if retiring the worker.
 
 **Optional Web Push** requires a stable VAPID pair and a contact URI. Generate one pair per environment. From the project root, with dependencies installed, this example writes the pair into a new private file outside the checkout. Keep it out of logs, shell arguments and Git.
 
