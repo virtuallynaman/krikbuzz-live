@@ -1,9 +1,16 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { match, message, request } from "./api.ts";
 import { mergeChat, type Chat } from "./feed.ts";
 import { Icon } from "./icon.tsx";
 
-import { Voice } from "./VoiceControls.tsx";
+import { QuestionForm } from "./VoiceControls.tsx";
 
 const chatPath = match + "/chat";
 export function useChat(status: string) {
@@ -55,11 +62,13 @@ function Pending({ busy, children }: { busy: boolean; children: string }) {
 
 export function FanChat({
   chat,
+  visible,
   token,
   live,
   login,
 }: {
   chat: ReturnType<typeof useChat>;
+  visible: boolean;
   token?: string;
   live: boolean;
   login: () => void;
@@ -67,6 +76,33 @@ export function FanChat({
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The oldest message can disappear as a new one arrives, so scrollHeight
+  // alone can't tell how far the message being read has moved.
+  const list = useRef<HTMLOListElement>(null);
+  const anchor = useRef<{ row: HTMLElement; offset: number } | null>(null);
+  function rememberPosition() {
+    const box = list.current;
+    if (!box?.clientHeight) return;
+    const row =
+      box.scrollTop > 0 &&
+      Array.from(box.children).find(
+        (el) =>
+          el instanceof HTMLElement &&
+          el.offsetTop + el.offsetHeight > box.scrollTop,
+      );
+    anchor.current =
+      row instanceof HTMLElement
+        ? { row, offset: row.offsetTop - box.scrollTop }
+        : null;
+  }
+  useLayoutEffect(() => {
+    if (!visible) return;
+    const saved = anchor.current;
+    if (saved && list.current && saved.row.isConnected)
+      list.current.scrollTop = saved.row.offsetTop - saved.offset;
+    rememberPosition();
+  }, [chat.rows, visible]);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!token || !draft.trim() || busy || !live) return;
@@ -142,6 +178,9 @@ export function FanChat({
       )}
       <ol
         className="messages"
+        ref={list}
+        tabIndex={chat.rows.length ? 0 : undefined}
+        onScroll={rememberPosition}
         aria-label="Latest messages first"
         aria-live="polite"
         aria-relevant="additions"
@@ -216,34 +255,9 @@ export function Ask({
           Last over
         </button>
       </div>
-      <form
-        className="composer"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void ask(question);
-        }}
-      >
-        <input
-          aria-label="Question"
-          maxLength={240}
-          placeholder="What’s the target?"
-          value={question}
-          onChange={(e) => {
-            setQuestion(e.target.value);
-            setAnswer(undefined);
-            setError("");
-          }}
-          readOnly={busy}
-          required
-        />
-        <button
-          className="primary"
-          disabled={!live || busy || !question.trim()}
-        >
-          Ask
-        </button>
-      </form>
-      <Voice
+      <QuestionForm
+        ask={ask}
+        busy={busy}
         enabled={live && visible && !busy}
         draft={question}
         answer={answer?.game === gameId ? answer.text : undefined}

@@ -157,6 +157,7 @@ function MatchCentre() {
               <div id="chat" hidden={selected !== "chat"}>
                 <FanChat
                   chat={chat}
+                  visible={selected === "chat"}
                   live={live}
                   token={session?.token}
                   key={session?.user.id ?? "guest"}

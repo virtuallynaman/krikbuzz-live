@@ -2,12 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icon.tsx";
 import { dictate, recognizer } from "./voice.ts";
 
-export function Voice({
+export function QuestionForm({
+  ask,
+  busy,
   enabled,
   draft,
   answer,
   setDraft,
 }: {
+  ask: (text: string) => void;
+  busy: boolean;
   enabled: boolean;
   draft: string;
   answer?: string;
@@ -69,36 +73,58 @@ export function Voice({
       setNote("Playback unavailable on this device.");
     }
   }
+  const listening = mode === "listen";
+  const label = listening ? "Stop listening" : "Dictate question";
   return (
     <>
-      <div className="voice">
-        {Engine ? (
-          <button
-            className="plain"
-            disabled={!enabled}
-            onClick={listen}
-            aria-describedby="speech-info"
-          >
-            <Icon name="mic" />
-            {mode === "listen" ? "Cancel" : "Dictate"}
-          </button>
-        ) : (
-          <small>Voice input unavailable in this browser.</small>
-        )}
-        {answer &&
-          window.speechSynthesis &&
-          window.SpeechSynthesisUtterance && (
-            <button className="plain" onClick={speak}>
-              {mode === "speak" ? "Stop" : "Read aloud"}
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          ask(draft);
+        }}
+      >
+        <div className="question-field">
+          <input
+            aria-label="Question"
+            maxLength={240}
+            placeholder="What’s the target?"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            readOnly={busy}
+            required
+          />
+          {Engine && (
+            <button
+              type="button"
+              className="plain microphone"
+              disabled={!enabled}
+              onClick={listen}
+              title={label}
+              aria-label={label}
+              aria-describedby="speech-info"
+            >
+              <Icon name={listening ? "stop" : "mic"} />
             </button>
           )}
-      </div>
-      {Engine && (
-        <small id="speech-info">
-          Your browser may send audio to its speech service.
-        </small>
+        </div>
+        <button className="primary" disabled={!enabled || !draft.trim()}>
+          Ask
+        </button>
+      </form>
+      <small id="speech-info">
+        {Engine
+          ? "Your browser may send audio to its speech service."
+          : "Voice input unavailable in this browser."}
+      </small>
+      <p role="status" className={listening ? "listening" : undefined}>
+        {note}
+      </p>
+      {answer && window.speechSynthesis && window.SpeechSynthesisUtterance && (
+        <button className="plain" onClick={speak}>
+          {mode === "speak" ? "Stop" : "Read aloud"}
+        </button>
       )}
-      <p role="status">{note}</p>
     </>
   );
 }

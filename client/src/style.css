@@ -644,6 +644,14 @@ time {
   padding: 1rem 0;
   gap: 1rem;
 }
+.messages {
+  position: relative;
+  max-height: clamp(10rem, 52dvh, 32rem);
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior-y: contain;
+  scroll-margin-top: 5rem;
+}
 .messages time {
   margin-left: 0.5rem;
 }
@@ -884,18 +892,34 @@ dialog [role="alert"] {
     border-bottom: 3px solid Highlight;
   }
 }
-.voice,
-.voice button {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  flex-wrap: wrap;
+.question-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
 }
-.voice {
-  justify-content: space-between;
+.question-field:has(.microphone) input {
+  padding-right: 48px;
 }
-.voice button {
-  padding-inline: 0;
+.question-field:has(.microphone) input:focus {
+  padding-right: 47px;
+}
+.microphone {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  display: grid;
+  place-items: center;
+  outline-offset: -5px;
+}
+.microphone:enabled:hover {
+  background: var(--soft);
+}
+.ask .listening,
+.ask:has(.listening) .microphone {
+  color: var(--error);
+  font-weight: 650;
 }
 .warning time {
   color: inherit;
