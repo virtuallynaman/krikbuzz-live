@@ -131,7 +131,7 @@ export async function notifyWicket(pool: Database, push: Push, ball: Ball) {
   // Claim before I/O. A failed send also consumes the cooldown.
   const { rows } = await pool.query<Row>(
     `UPDATE wicket_alerts SET last_seq=$1,last_sent=now()
- WHERE last_seq<$1 AND expires_at>now() AND (last_sent IS NULL OR last_sent<=now()-interval '15 minutes')
+ WHERE last_seq<$1 AND expires_at>now() AND (last_sent IS NULL OR last_sent<=now()-interval '60 seconds')
  RETURNING endpoint,auth,p256dh,expires_at`,
     [ball.seq],
   );

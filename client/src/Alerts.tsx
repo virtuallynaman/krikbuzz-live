@@ -105,7 +105,7 @@ export function Alerts() {
         <div className="alert-settings">
           <small>
             On this device for one hour, even in the background. At most one
-            alert every 15 minutes.
+            alert every 60 seconds.
           </small>
           <p role="status">
             {expires && "On until " + new Date(expires).toLocaleTimeString()}

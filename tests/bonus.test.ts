@@ -70,16 +70,21 @@ describe.skipIf(!url)("local bonuses", () => {
   it("claims one committed wicket despite repeated signups, bounds alerts and clears stale or revoked endpoints", async () => {
     expect(await post("status")).toEqual({ expires: null });
     const current = await post("subscribe");
-    expect(current.expires).toBeTruthy();
+    const remaining = Date.parse(current.expires) - Date.now();
+    expect(Math.abs(remaining - 3_600_000)).toBeLessThan(5000);
     expect(await post("subscribe")).toEqual(current);
     expect(await post("status")).toEqual(current);
     let ball = await step();
     while (!ball.wicket) ball = await step();
     await expect.poll(() => send.mock.calls.length).toBe(1);
     expect(JSON.parse(send.mock.calls[0][1]).seq).toBe(ball.seq);
-    await notifyWicket(pool, push, { ...ball, seq: ball.seq + 1 });
     await pool.query(
-      "UPDATE wicket_alerts SET last_sent=now()-interval '20 minutes'",
+      "UPDATE wicket_alerts SET last_sent=now()-interval '59 seconds'",
+    );
+    await notifyWicket(pool, push, { ...ball, seq: ball.seq + 1 });
+    expect(send).toHaveBeenCalledOnce();
+    await pool.query(
+      "UPDATE wicket_alerts SET last_sent=now()-interval '60 seconds'",
     );
     await notifyWicket(pool, push, ball);
     expect(send).toHaveBeenCalledOnce();
