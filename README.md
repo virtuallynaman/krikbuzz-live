@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Follow a live five-over cricket simulation with ball-by-ball commentary, predictions, a leaderboard, fan chat and grounded match questions. [Open the live demo](https://krikbuzz.duckdns.org/). All seven mandatory areas were exercised on the public deployment on December 26, 2026. Use a fresh fan account for testing.
+Follow a live five-over cricket simulation with ball-by-ball commentary, predictions, a leaderboard, fan chat and grounded match questions. [Open the live demo](https://krikbuzz.duckdns.org/). All seven mandatory areas were exercised on the December 27, 2026 release. [See the live verification results](#public-verification-on-december-27-2026). Use a fresh fan account for testing.
 
 ## Using the match centre
 
@@ -10,7 +10,7 @@ The Broadcast layout uses navy, ice blue and the original stadium illustration. 
 - On phones and tablets, use Feed, Predict, Ranks, Chat and Ask. On wider screens predictions and Ask stay alongside the other sections. An admin sees simulation controls in place of predictions.
 - A light blue highlight and a message confirming the range identify your locked pick. All three buttons stay disabled for that prediction window. The lock follows your account across reloads and reconnects. When that over begins, the picker moves to the next eligible over.
 - Tab to the skip link or section buttons. Enter or Space selects a section. Escape closes the account dialog. Chat and Ask keep drafts when switching sections.
-- When connectivity drops, live actions pause and the browser catches up automatically. The December 26 public release needs an open tab. The local Phase 8 build also restores the last score on offline reload.
+- When connectivity drops, live actions pause and the browser catches up automatically. After a successful online visit, the installed worker and saved public score can restore the scorecard on offline reload.
 
 ## Local setup
 
@@ -28,20 +28,20 @@ Run `pnpm check`, `pnpm test` and `pnpm build`. The default tests use loopback w
 
 Run `pnpm test:integration` from the root with Bash, OpenSSL and Docker Compose available. It builds the server, starts a disposable PostgreSQL 18 database on a random loopback port, exercises the real API and WebSocket streams, then removes its test volume. Allow about a minute. This needs no AI credentials.
 
-## Phase 8 · local build only
+## Voice, offline access, alerts and highlights
 
-Use `pnpm build`, then run `pnpm --filter @krikbuzz/server dev` and `pnpm --filter @krikbuzz/client exec vite preview --host 127.0.0.1` in separate terminals with the development database running. Open the printed loopback URL. Use a regular profile for install and permission tests. Vite development mode skips worker registration. Use HTTPS outside loopback.
+Try these features on the [live demo](https://krikbuzz.duckdns.org/). To test locally, use `pnpm build`, then run `pnpm --filter @krikbuzz/server dev` and `pnpm --filter @krikbuzz/client exec vite preview --host 127.0.0.1` in separate terminals with the development database running. Open the printed loopback URL. Use a regular profile for install and permission tests. Vite development mode skips worker registration. Use HTTPS outside loopback.
 
 - **Voice** — In Ask, select **Dictate**, speak in English, review or edit the question and press **Ask**. **Read aloud** plays the returned answer on demand. Recognition and playback are detected independently. [Recognition support varies](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) and the browser may send audio to its speech service. Krikbuzz receives only the submitted text. Deny access, switch sections or cancel to test the typing fallback.
 - **Offline scorecard** — Load online first and wait for a live delivery and worker activation. Use the browser’s install menu or Add to Home Screen where available. Disconnect and reload the root page. Check the timestamp and over strip, then reconnect. There is no offline post queue. Clearing site data, storage eviction or blocked storage can remove offline access. An updated worker offers **Reload app** so you can finish a draft first.
-- **Wicket alerts** — With [private Web Push configuration](DEPLOYMENT.md#optional-phase-8-configuration), open **Wicket alerts** in Feed. Choose **Enable for 1 hour** and accept browser permission. One device gets at most one alert per 15 minutes during that session. Reopening the app does not renew it. Choose **Unsubscribe** to stop early. Alerts are per browser profile and independent of login. [iOS and iPadOS 16.4+ require a Home Screen web app](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/). Delivery depends on browser services and OS settings.
+- **Wicket alerts** — Open **Wicket alerts** in Feed on a supported browser. Self-hosting requires [private Web Push configuration](DEPLOYMENT.md#optional-phase-8-configuration). Choose **Enable for 1 hour** and accept browser permission. One device gets at most one alert per 15 minutes during that session. Reopening the app does not renew it. Choose **Unsubscribe** to stop early. Alerts are per browser profile and independent of login. [iOS and iPadOS 16.4+ require a Home Screen web app](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/). Delivery depends on browser services and OS settings.
 - **Innings recap** — Expand the latest completed innings above commentary. Gemma selects a headline and three highlights from server-calculated facts. Only validated choices earn the **AI highlights** label. A local recap covers disabled AI, budget limits, errors and invalid choices. The previous game's chase is labeled at rollover.
 
 `GET /api/matches/demo/summary` returns the latest recap under `summary` or null. `GET /api/matches/demo/push` returns `publicKey` or null. POST to that push path with an `action` of `subscribe`, `status` or `unsubscribe` and the browser's `subscription`. The response contains an expiry timestamp under `expires` or null. Keep subscription data private. These additions leave the mandatory routes and socket payloads unchanged.
 
 ## Production deployment
 
-Follow [DEPLOYMENT.md](DEPLOYMENT.md) for the production template, DNS, single-host Compose setup, smoke checks, backup and recovery. Use `.env.production.example` separately from the local template. The production stack serves the compiled client and proxies the same API paths and native socket through Caddy. Run `bash tests/production.sh` for a disposable local TLS rehearsal with no AI calls. Run `bash deploy/package.sh` to package committed source after verification. See [public verification](#public-verification-on-december-26-2026) for measured results.
+Follow [DEPLOYMENT.md](DEPLOYMENT.md) for the production template, DNS, single-host Compose setup, smoke checks, backup and recovery. Use `.env.production.example` separately from the local template. The production stack serves the compiled client and proxies the same API paths and native socket through Caddy. Run `bash tests/production.sh` for a disposable local TLS rehearsal with no AI calls. Run `bash deploy/package.sh` to package committed source after verification. See [public verification](#public-verification-on-december-27-2026) for measured results.
 
 ## Enable AI locally
 
@@ -129,7 +129,7 @@ The Phase 6 rehearsal on x86-64 checked a locally trusted certificate, forwarded
 
 Playwright drove two isolated Brave sessions against the built client, local API, PostgreSQL and a simulated provider. Checks covered signup, login, prediction locking across reload, scoring, admin simulation, cross-browser chat, escaping, moderation failures, rate limits, slow responses, Ask, refusals and catch-up after going offline.
 
-Separate browser fixtures checked all sections at 15 widths from 320 to 1,440 px, including the layout breakpoint, long text, loading, empty views, failed requests, retries, keyboard selection and dialog focus. The Broadcast checks covered all three buckets, pending and failed submissions, locks across navigation and reload, reconnect, over changes and game rollover. Checks also covered focus across account, chat and question fields, including a forced-colors check. Nine sampled axe-core scans reported no violations. Physical devices, other browser engines and spoken screen-reader output remain unverified.
+Separate browser fixtures checked all sections at 15 widths from 320 to 1,440 px, including the layout breakpoint, long text, loading, empty views, failed requests, retries, keyboard selection and dialog focus. The Broadcast checks covered all three buckets, pending and failed submissions, locks across navigation and reload, reconnect, over changes and game rollover. Checks also covered focus across account, chat and question fields, including a forced-colors check. Nine sampled axe-core scans reported no violations. That layout suite used Chromium. Physical devices and spoken screen-reader output remain unverified.
 
 The [real provider checks](benchmark/README.md#runtime-verification-dec-25) used the production routes and adapters with disposable data. All six moderation examples passed in the focused run. We verified stored answers, a sample of commentary generation and refill, and a successful return to real moderation after a locally injected 429. Earlier runs hit intermittent provider failures. These results span multiple runs.
 
@@ -141,7 +141,7 @@ Speech, push subscription and Gemma decisions were simulated. The real Ask endpo
 
 ## Public verification on December 26, 2026
 
-Release `d274b3f` runs on one ARM64 host in Mumbai. All nine files served from the client build matched the release archive byte for byte. HTTP redirected to HTTPS. The workstation verified the public certificate and used native WSS with normal trust checks.
+Release `d274b3f` ran on one ARM64 host in Mumbai. All nine files served from the client build matched the release archive byte for byte. HTTP redirected to HTTPS. The workstation verified the public certificate and used native WSS with normal trust checks.
 
 | External run | Clients × deliveries | Received | Worst latency | Longest interval |
 | --- | ---: | ---: | ---: | ---: |
@@ -151,33 +151,33 @@ Release `d274b3f` runs on one ARM64 host in Mumbai. All nine files served from t
 
 Each run compared socket messages to stored history and verified three replayed balls followed by a live delivery. The clients shared one external workstation with a synchronized clock. These short samples exclude maintenance. Enabling inference interrupted deliveries for 3.306 s and the controlled host reboot for 22.617 s. After reboot, a separate client resumed from 105, received 106–116 in order and then live ball 117. The certificate, accounts, predictions, chat and commentary cache persisted. A separate database restored the encrypted backup through ball 82.
 
-## December 27 release checks
+## Public verification on December 27, 2026
 
-**The live site still serves `d274b3f`.** Its nine public files matched the previous archive. A fresh check compared 576 recent deliveries with independently calculated scores and commentary checks. A mobile browser matched five more score updates, including their accessible announcements. The new summary and push routes are absent on this release.
+**Release `0d0c09f` is live on the existing Mumbai ARM64 host.** All 15 public files matched the reviewed archive. HTTP redirected to HTTPS. The API and Caddy were replaced separately. PostgreSQL stayed up while the API applied migrations 007 and 008. A client replayed 27 balls after the pre-upgrade cursor 22,489, then received 22,517 live. Isolated restores verified the encrypted backups before and after the upgrade through 22,437 and 22,622 respectively.
 
-Fifty external viewers received all 600 expected deliveries. The largest upper bound from database commit to client receipt was 258 ms. The longest delivery interval was 2,501 ms. Ordered replay passed. A clock offset invalidated a separate timestamp-based latency reading. [The additional verifier](tests/verify-fanout.ts) uses a single workstation clock and the latest read that still saw an earlier cursor. See [measurement details](DEPLOYMENT.md#acceptance-and-monitoring).
-
-The following results are for the **local release candidate** with disposable PostgreSQL.
-
-- Firefox registered with the real Mozilla push service, which accepted an encrypted wicket alert with HTTP 201. The worker notification matched stored ball 16 and unsubscribe succeeded. Automation granted permission. The test used an accelerated match and temporary keys. OS banners, closed-app delivery, Android and iOS remain unverified.
-- Cloudflare Gemma chose three verified highlights for a copy of game 366’s first innings. A separate local game exercised the live end-of-innings path. Ball 32 arrived while the provider processed ball 31. The browser displayed the 14-run second over, six boundaries and two wickets for Akash, all checked against stored deliveries.
-- Brave reported no installability errors. With browser networking disabled it reloaded the cached score at 14 and recovered 15–19 in order. The real microphone-denial and no-voice paths preserved text input. Actual installation, recognition and audible playback still need a supported device.
+**Realtime measurement.** One external workstation received 600/600 deliveries across 50 native WSS clients, sequences 22,512–22,523. Every payload matched stored HTTP history. The largest upper bound from commit to receipt was **210 ms** and the longest delivery interval was 2,509 ms. Three replayed balls arrived in order before the next live ball. A separate timestamp test received all 600 but reported negative delays, so its latency was discarded. The [single-clock verifier](tests/verify-fanout.ts) times each receipt from a read that still saw an earlier cursor. This includes polling delay. See [method and assumptions](DEPLOYMENT.md#acceptance-and-monitoring).
 
 ## Status
 
-| Feature | Public checks on December 26 and subsequent release status |
+| Feature | December 27 public evidence |
 | --- | --- |
-| Health and readiness | Exact health response and fresh committed delivery passed. |
-| M1 · Auth and roles | Signup, login, missing credentials 401, fan 403, private admin advancement and login after reboot passed. |
-| M2 · Live score | Independently recomputed runs, wickets, legal balls, overs and run rates through ball 117, including nine illegal deliveries. Mobile score and feed matched five further socket events. |
-| M3 · Realtime | All three 50-client runs passed. Browser offline recovery resumed from 61 with 62–66 in sequence. |
-| M4 · Predictions | Reload preserved a locked choice. Duplicate and late requests returned 409. HTTP and live leaderboards agreed on 10 and 3 points. A separate miss earned 0 on the live board and in the stored pick. |
-| M5 · Chat | Real moderation allowed cricket chat and blocked abuse with 422. The sixth attempt returned 429. Two subscribers received approved messages. |
-| M6 · Commentary and Ask | All 216 deliveries sampled had commentary. At the snapshot, 17 lines matched online generations for those exact facts and 93 of 222 keys had generated pairs. The top scorer matched stored bat runs. A prediction question received a refusal. |
-| M7 · Mobile and accessibility | Isolated Brave sessions, 320–1,280 px layouts, keyboard use, loading, empty rankings, browser-induced network failure and retry passed. Two axe samples found no violations. Physical phones and spoken screen-reader output remain unverified. |
-| Bonus features and G2 | Local build tested with real Cloudflare and Mozilla services on December 27. Public rollout pending. G1 Redis scaling remains deferred. |
+| Health and readiness | Exact health and fresh-delivery readiness passed. |
+| M1 · Auth and roles | Fan signup and login, anonymous 401, fan 403 and existing admin login and advance passed. |
+| M2 · Live score | Recomputed 594 recent deliveries including 35 illegal deliveries. The score, feed and accessible announcement matched five additional live updates. |
+| M3 · Realtime | 50 viewers and ordered replay passed. A browser resumed from 22,548 with 22,549–22,553. |
+| M4 · Predictions | The locked choice survived reload. Duplicate and late requests returned 409. Six runs in game 374’s third over awarded 3, 10 and 3 points across the three buckets. HTTP and both socket leaderboards agreed. |
+| M5 · Chat | Two subscribers and stored history matched four accepted messages. Real moderation blocked abuse with 422. The sixth attempt returned 429. |
+| M6 · Commentary and Ask | Of the first 160 deliveries after cutover, all matched stored commentary keys and 67 lines matched generated alternatives. The top scorer agreed with bat runs. A future prediction was refused. |
+| M7 · Mobile and accessibility | Isolated Brave contexts, 320–1,280 px layouts, keyboard, loading, empty rankings and recovery after a browser-induced failure passed. Four axe samples found no violations. |
+| G2 · AI highlights | A fresh Cloudflare selection for game 374’s chase appeared in the browser. SQL and public balls 22,557–22,580 confirmed Vikram’s 24 runs, five boundaries and 12 runs in over three. Bengaluru reached 35/1. Of the first seven recaps including startup recovery, two used AI and five showed the local “Innings recap” fallback. |
+| Wicket alerts | Two genuine Firefox subscriptions used Mozilla Push with automated permission. Notifications matched wickets 22,502 and 22,608. The second wicket occurred with the site tab closed. The notification was present when the tab reopened. Firefox stayed running. Both profiles unsubscribed. |
+| Offline scorecard | Brave reported no installability errors. The worker cached 13 static paths. Browser network emulation restored 22,514 on reload and 22,613 after closing and restarting Brave. Both reconnected from the saved cursor and replayed four events. |
+| Voice Ask | Real browser APIs exposed dictation and playback. Automated microphone denial preserved the draft and typed Ask worked. The host had zero voices and showed the playback fallback. Successful recognition and audible speech still need device testing. |
+| G1 · Redis | Deferred. One API process owns the simulator and socket hub. |
 
-Workers AI availability and shared quota can vary. Commentary uses reviewed lines plus asynchronously generated alternatives. Chat fails closed when moderation is unavailable. See [operations](DEPLOYMENT.md) for monitoring and recovery.
+On Android and a supported iPhone Home Screen app, check installation, cold offline launch and recovery across a game change. Test OS alerts with the app closed, tap-to-open, session expiry and unsubscribe. Allow and deny the microphone, dictate and edit a question, listen to the answer and check score announcements with a screen reader.
+
+At 03:16 UTC the production ledger estimated 22.291 neurons across chat, Ask and background work against the 8,000 daily application limit. This excludes separate local testing and other account activity. Workers AI availability and shared quota can vary. Commentary uses reviewed lines plus asynchronously generated alternatives. Chat fails closed when moderation is unavailable. See [operations](DEPLOYMENT.md) for monitoring and recovery.
 
 ## AI usage log
 
@@ -194,3 +194,4 @@ Workers AI availability and shared quota can vary. Commentary uses reviewed line
 - Dec 26 — Codex deployed the reviewed release, used synthetic accounts to exercise real Workers AI and verified public HTTPS, native WSS, browser behavior, reboot recovery and an isolated database restore. The owner configured the dedicated token privately. The benchmark configuration stayed separate.
 - Dec 26 — Codex added editable browser dictation and playback, an offline shell with public score recovery, device alerts and grounded recap selection. Offline testing caught a browser reporting online during failed requests. A compiled-server test caught an incompatible push import. A shutdown warning led to waiting for the last recap before closing PostgreSQL. Verified all 16 seeded innings, rejected duplicate and fabricated highlights, and reused selections across repeated rotations. No real inference or external push was used in Phase 8.
 - Dec 27 — Codex checked rollback, added a single-clock fan-out test and verified real Web Push and recap selection from a local installation. Three Cloudflare calls reported 5.8 neurons combined. The first returned HTTP 200 but produced a local fallback. Two fresh runs returned validated AI choices. The model ranks calculated facts and never supplies the score text.
+- Dec 27 — Codex deployed the reviewed build and checked real Cloudflare selection against SQL, the public history and the browser. The first recovered innings used the fallback. For game 374, the production model selected highlight indices 0, 3 and 1 with no earlier cached selection for those facts. Real Mozilla notifications matched two stored wickets. Network failure and browser permissions were automated.
