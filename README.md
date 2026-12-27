@@ -2,7 +2,7 @@
 
 Follow a live five-over cricket simulation with ball-by-ball commentary, predictions, a leaderboard, fan chat and grounded match questions. [Open the live demo](https://krikbuzz.duckdns.org/). All seven mandatory areas were exercised on the December 27, 2026 release. [See the live verification results](#public-verification-on-december-27-2026). Use a fresh fan account for testing.
 
-**Phase 10 is local only.** The instructions below describe this checkout. The December 27 public build still uses the earlier Feed, chat and Dictate controls and a 15-minute alert interval. The owner subsequently confirmed mobile and desktop use, offline recovery, dictation, spoken answers, notifications, prediction locks, moderation, rate limits and reconnection on that release.
+**Live release `cd1083a`** includes the complete game Feed, scrollable chat, inline microphone and 60-second wicket alert interval. [See the deployment checks](#phase-11-final-deployment).
 
 ## Using the match centre
 
@@ -165,13 +165,36 @@ Each run compared socket messages to stored history and verified three replayed 
 
 ## Public verification on December 27, 2026
 
-**Release `0d0c09f` is live on the existing Mumbai ARM64 host.** All 15 public files matched the reviewed archive. HTTP redirected to HTTPS. The API and Caddy were replaced separately. PostgreSQL stayed up while the API applied migrations 007 and 008. A client replayed 27 balls after the pre-upgrade cursor 22,489, then received 22,517 live. Isolated restores verified the encrypted backups before and after the upgrade through 22,437 and 22,622 respectively.
+### Phase 11 final deployment
+
+**Release `cd1083a` passed public acceptance on the existing Mumbai ARM64 host.** The API and web containers were replaced separately. The database stayed up. The encrypted backup restored off-host through sequence 33,361. All 15 public client files matched the release. The interval between deliveries across the API change was 1,323 ms. A socket from the pre-cutover cursor replayed 61 events followed by live delivery 33,514.
+
+#### Status
+
+| Check | Public result |
+| --- | --- |
+| M1 · Accounts | Synthetic fan signup and login, anonymous 401, fan 403 and one verified admin advance passed. |
+| M2 · Score and commentary | Recomputed 573 deliveries including 35 illegal deliveries. Game 556 matched all 39 deliveries through 33,550, six boundaries and four wickets. All seven overs across both innings matched the stored deliveries and totals. |
+| M3 · Realtime | 50 external WSS clients received **600/600** deliveries at 33,474–33,485. Maximum commit-to-receipt upper bound **198 ms**, longest tick 2,501 ms. Ordered catch-up passed. This single-workstation [measurement](tests/verify-fanout.ts) includes polling delay. |
+| M4 · Predictions | Lock survived reload. Duplicate and late requests returned 409. All three buckets settled correctly for a six-run over on HTTP and both socket leaderboards. |
+| M5 · Fan chat | Four messages reached both clients and storage. Moderation blocked abuse with 422 and attempt six returned 429. A full list held the reading position on arrival. The composer remained visible and Home returned to the top. |
+| M6 and G2 · Ask and highlights | Top scorer agreed with stored bat runs. A future prediction received a refusal. The three highlights for game 556’s chase matched the balls. Equivalent earlier AI selections were available for reuse. |
+| M7 · UX | Mobile and desktop browser flows, keyboard control, retry after a simulated lookup failure and live score announcements passed. Six sampled axe checks found no violations. |
+| Voice | The inline button switched to Stop while listening. Denied microphone access preserved the draft. This host had zero playback voices. Simulated speech exercised cancellation, editing and exact read-aloud text against the live Ask endpoint. Physical recognition and audible playback were last confirmed by the owner on Phase 9. |
+| Wicket alerts | With automated permission, Firefox received two real Mozilla Push notifications for wickets 62.499 seconds apart. Four intervening wickets did not replace the first notification. Unsubscribe passed. |
+| G1 · Redis | Deferred. A single API instance owns the clock and fan-out. |
+
+**PWA upgrade.** An open Phase 9 tab retained a draft through the update prompt. The first automated check sampled both shell caches during activation. To repeat the transition after cutover, an isolated Brave profile loaded the verified Phase 9 static files with live match data, then took the new worker from production. Only the new shell remained. The old 12-event snapshot at 33,544 expanded to all 34 events through 33,545, matching stored history. An offline reload retained all 34. Reconnecting replayed 33,546–33,550 in order. The next game reset the filter, expansion and history at 33,574. Offline networking was emulated.
+
+At 10:52 UTC all three services were healthy. History was contiguous through 33,587 with no missing commentary in the cutover sample. These checks cover a short observation window. Continue [operational monitoring](DEPLOYMENT.md#acceptance-and-monitoring).
+
+### Phase 9 deployment earlier that day
+
+Release `0d0c09f` ran on the same host before Phase 11. The owner subsequently confirmed mobile and desktop use, offline recovery, voice input and output, alerts, prediction locks, moderation, rate limits and reconnection on that release. All 15 public files matched the reviewed archive. HTTP redirected to HTTPS. The API and Caddy were replaced separately. PostgreSQL stayed up while the API applied migrations 007 and 008. A client replayed 27 balls after the pre-upgrade cursor 22,489, then received 22,517 live. Isolated restores verified the encrypted backups before and after the upgrade through 22,437 and 22,622 respectively.
 
 **Realtime measurement.** One external workstation received 600/600 deliveries across 50 native WSS clients, sequences 22,512–22,523. Every payload matched stored HTTP history. The largest upper bound from commit to receipt was **210 ms** and the longest delivery interval was 2,509 ms. Three replayed balls arrived in order before the next live ball. A separate timestamp test received all 600 but reported negative delays, so its latency was discarded. The [single-clock verifier](tests/verify-fanout.ts) times each receipt from a read that still saw an earlier cursor. This includes polling delay. See [method and assumptions](DEPLOYMENT.md#acceptance-and-monitoring).
 
-## Status
-
-| Feature | December 27 public evidence |
+| Feature | Phase 9 public evidence |
 | --- | --- |
 | Health and readiness | Exact health and fresh-delivery readiness passed. |
 | M1 · Auth and roles | Fan signup and login, anonymous 401, fan 403 and existing admin login and advance passed. |
@@ -208,3 +231,4 @@ At 03:16 UTC the production ledger estimated 22.291 neurons across chat, Ask and
 - Dec 27 — Codex checked rollback, added a single-clock fan-out test and verified real Web Push and recap selection from a local installation. Three Cloudflare calls reported 5.8 neurons combined. The first returned HTTP 200 but produced a local fallback. Two fresh runs returned validated AI choices. The model ranks calculated facts and never supplies the score text.
 - Dec 27 — Codex deployed the reviewed build and checked real Cloudflare selection against SQL, the public history and the browser. The first recovered innings used the fallback. For game 374, the production model selected highlight indices 0, 3 and 1 with no earlier cached selection for those facts. Real Mozilla notifications matched two stored wickets. Network failure and browser permissions were automated.
 - Dec 27 — Codex added game-scoped replay, commentary filters, the over breakdown, bounded chat scrolling, inline voice controls and a 60-second alert interval. A rotation test checked the feed cap and over totals. Tests distinguished bat runs from penalties and checked a truncated snapshot against stored history. Browser automation initially matched both the chat input and list. An exact label resolved the ambiguity. No live model calls or external pushes were needed for Phase 10.
+- Dec 27 — Codex packaged and secret-scanned the approved commit, verified the encrypted restore, prepared rollback and deployed the API and client separately. The first upgrade test read Cache Storage during activation. A repeat with the verified previous shell checked cache retirement, full history, offline reload and rollover against live data. Browser speech was simulated for successful recognition and playback. Real push and external WebSocket measurements used the production services.

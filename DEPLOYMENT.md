@@ -4,11 +4,13 @@ One Linux ARM64 host runs Caddy, **one** Node API with the simulator and Postgre
 
 ## Running deployment
 
-The verified release is `0d0c09f` on Ubuntu 24.04 ARM64 in Mumbai. Docker Engine 29.10.2, Compose 5.8.1 and Buildx 0.39.1 built and ran the pinned stack. The API runs as UID 1000. PostgreSQL initialized its restricted application login. The API applied migrations 001–008. Only the web container publishes ports. The initial Let's Encrypt certificate expires March 26, 2027. Keep its persistent data and automatic renewal enabled.
+The verified release is `cd1083a` on Ubuntu 24.04 ARM64 in Mumbai. Docker Engine 29.10.2, Compose 5.8.1 and Buildx 0.39.1 built and ran the pinned stack. The API runs as UID 1000. PostgreSQL initialized its restricted application login. The API applied migrations 001–008. Only the web container publishes ports. The initial Let's Encrypt certificate expires March 26, 2027. Keep its persistent data and automatic renewal enabled.
 
 On December 26 the controlled OS reboot restored all three services without operator intervention. Public readiness returned 35 seconds after scheduling the reboot. The longest delivery gap was 22.617 seconds. Ordinary delivery intervals and measured fan-out appear separately in the public results. A busy post-reboot sample showed about 120 MiB for the API, 61 MiB for Caddy, 53 MiB for PostgreSQL and 17% root disk use. Monitor trends and CPU credits throughout the evaluation window.
 
-The December 27 upgrade replaced only the API and web containers. The delivery interval across the API change was 1,673 ms. The database container and existing volumes stayed in place. **Keep the previous release directory** while the database still mounts its initialization SQL. The pre-upgrade and post-upgrade encrypted dumps both restored off-host. The updated private environment was encrypted separately and verified against the host.
+The earlier December 27 upgrade to `0d0c09f` replaced only the API and web containers. The delivery interval across the API change was 1,673 ms. The database container and existing volumes stayed in place. **Keep the previous release directory** while the database still mounts its initialization SQL. The pre-upgrade and post-upgrade encrypted dumps both restored off-host. The updated private environment was encrypted separately and verified against the host.
+
+The [final December 27 upgrade](README.md#phase-11-final-deployment) also replaced API first and web second. The measured gap between consecutive recorded deliveries was 1,323 ms. The existing database container, environment and VAPID credentials stayed in place. The fresh pre-upgrade encrypted dump restored off-host through sequence 33,361. The Phase 9 rollback images use tag `0d0c09f`. Both releases support the worker and alerts.
 
 At 03:16 UTC the host had 1,188 MiB of available RAM and 19 GiB of free disk space. The API used about 65 MiB, Caddy 19 MiB and PostgreSQL 79 MiB in one sample. All services were healthy. Check the ledger and recap sources separately because readiness can stay green during AI fallback.
 
@@ -159,6 +161,10 @@ prod up -d --wait --no-build
 ```
 
 Check sequence continuity, roles, login and replay. Reassociate the Elastic IP if replacing the VM and repeat public checks. A dump can lose everything since the backup, including deliveries, accounts, picks and AI reservations. Recheck provider usage before enabling calls. Reload clients after such a recovery.
+
+## Rolling back the final December 27 release
+
+Use the preserved Phase 9 release directory and project with the existing environment. The prepared override points to `krikbuzz-rollback-web:0d0c09f` and `krikbuzz-rollback-api:0d0c09f`. Validate the override, replace web first and API second with the same single-service commands below, then check readiness, replay and the previous client files. Leave PostgreSQL and the volumes in place. Keep the Phase 9 worker at `/sw.js` so it can take over on update. A browser with a longer saved game may need an online visit to save a Phase 9 score. The worker retirement steps below apply only to a downgrade to the December 26 build.
 
 ## Upgrading from the December 26 release
 
