@@ -151,9 +151,21 @@ Release `d274b3f` runs on one ARM64 host in Mumbai. All nine files served from t
 
 Each run compared socket messages to stored history and verified three replayed balls followed by a live delivery. The clients shared one external workstation with a synchronized clock. These short samples exclude maintenance. Enabling inference interrupted deliveries for 3.306 s and the controlled host reboot for 22.617 s. After reboot, a separate client resumed from 105, received 106–116 in order and then live ball 117. The certificate, accounts, predictions, chat and commentary cache persisted. A separate database restored the encrypted backup through ball 82.
 
+## December 27 release checks
+
+**The live site still serves `d274b3f`.** Its nine public files matched the previous archive. A fresh check compared 576 recent deliveries with independently calculated scores and commentary checks. A mobile browser matched five more score updates, including their accessible announcements. The new summary and push routes are absent on this release.
+
+Fifty external viewers received all 600 expected deliveries. The largest upper bound from database commit to client receipt was 258 ms. The longest delivery interval was 2,501 ms. Ordered replay passed. A clock offset invalidated a separate timestamp-based latency reading. [The additional verifier](tests/verify-fanout.ts) uses a single workstation clock and the latest read that still saw an earlier cursor. See [measurement details](DEPLOYMENT.md#acceptance-and-monitoring).
+
+The following results are for the **local release candidate** with disposable PostgreSQL.
+
+- Firefox registered with the real Mozilla push service, which accepted an encrypted wicket alert with HTTP 201. The worker notification matched stored ball 16 and unsubscribe succeeded. Automation granted permission. The test used an accelerated match and temporary keys. OS banners, closed-app delivery, Android and iOS remain unverified.
+- Cloudflare Gemma chose three verified highlights for a copy of game 366’s first innings. A separate local game exercised the live end-of-innings path. Ball 32 arrived while the provider processed ball 31. The browser displayed the 14-run second over, six boundaries and two wickets for Akash, all checked against stored deliveries.
+- Brave reported no installability errors. With browser networking disabled it reloaded the cached score at 14 and recovered 15–19 in order. The real microphone-denial and no-voice paths preserved text input. Actual installation, recognition and audible playback still need a supported device.
+
 ## Status
 
-| Feature | Public check on December 26 |
+| Feature | Public checks on December 26 and subsequent release status |
 | --- | --- |
 | Health and readiness | Exact health response and fresh committed delivery passed. |
 | M1 · Auth and roles | Signup, login, missing credentials 401, fan 403, private admin advancement and login after reboot passed. |
@@ -163,7 +175,7 @@ Each run compared socket messages to stored history and verified three replayed 
 | M5 · Chat | Real moderation allowed cricket chat and blocked abuse with 422. The sixth attempt returned 429. Two subscribers received approved messages. |
 | M6 · Commentary and Ask | All 216 deliveries sampled had commentary. At the snapshot, 17 lines matched online generations for those exact facts and 93 of 222 keys had generated pairs. The top scorer matched stored bat runs. A prediction question received a refusal. |
 | M7 · Mobile and accessibility | Isolated Brave sessions, 320–1,280 px layouts, keyboard use, loading, empty rankings, browser-induced network failure and retry passed. Two axe samples found no violations. Physical phones and spoken screen-reader output remain unverified. |
-| Bonus features and G2 | Local Phase 8 implementation only. Public verification pending. G1 Redis scaling remains deferred. |
+| Bonus features and G2 | Local build tested with real Cloudflare and Mozilla services on December 27. Public rollout pending. G1 Redis scaling remains deferred. |
 
 Workers AI availability and shared quota can vary. Commentary uses reviewed lines plus asynchronously generated alternatives. Chat fails closed when moderation is unavailable. See [operations](DEPLOYMENT.md) for monitoring and recovery.
 
@@ -181,3 +193,4 @@ Workers AI availability and shared quota can vary. Commentary uses reviewed line
 - Dec 26 — Codex clarified combined no-balls, checked scoring and browser fit, audited the routes and prepared the production stack. The proxy needed explicit one-hop trust for separate IP limits. A database-only readiness check could miss a stalled feed. Verified both fixes, anonymous and authenticated paths, container recreation, restore and 50-client local WSS delivery. No provider calls or public deployment during this work.
 - Dec 26 — Codex deployed the reviewed release, used synthetic accounts to exercise real Workers AI and verified public HTTPS, native WSS, browser behavior, reboot recovery and an isolated database restore. The owner configured the dedicated token privately. The benchmark configuration stayed separate.
 - Dec 26 — Codex added editable browser dictation and playback, an offline shell with public score recovery, device alerts and grounded recap selection. Offline testing caught a browser reporting online during failed requests. A compiled-server test caught an incompatible push import. A shutdown warning led to waiting for the last recap before closing PostgreSQL. Verified all 16 seeded innings, rejected duplicate and fabricated highlights, and reused selections across repeated rotations. No real inference or external push was used in Phase 8.
+- Dec 27 — Codex checked rollback, added a single-clock fan-out test and verified real Web Push and recap selection from a local installation. Three Cloudflare calls reported 5.8 neurons combined. The first returned HTTP 200 but produced a local fallback. Two fresh runs returned validated AI choices. The model ranks calculated facts and never supplies the score text.
