@@ -941,3 +941,61 @@ dialog [role="alert"] {
 .recap li + li {
   margin-top: 0.25rem;
 }
+
+.feed-tools {
+  display: flow-root;
+  margin-top: 0.6rem;
+}
+.feed-tools select,
+.history {
+  color: var(--action);
+  background: var(--soft);
+  border: 1px solid transparent;
+  border-radius: var(--rad);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 650;
+  min-height: 44px;
+  padding-inline: 0.6rem;
+}
+.feed-tools select {
+  float: right;
+  cursor: pointer;
+}
+.history {
+  width: 100%;
+}
+.breakdown summary {
+  width: fit-content;
+  color: var(--action);
+  cursor: pointer;
+  font-weight: 650;
+  font-size: 0.92rem;
+  line-height: 44px;
+}
+.breakdown h3 {
+  margin: 0.8rem 0 0.3rem;
+  font-size: 0.9rem;
+}
+.over-row {
+  display: grid;
+  grid-template-columns: auto 1fr 3.25rem;
+  gap: 0.45rem;
+  align-items: center;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.over-row b {
+  text-align: right;
+  color: var(--ink);
+}
+.over-row .deliveries {
+  justify-content: start;
+}
+.over-row .marker {
+  min-width: 1.45rem;
+  height: 1.45rem;
+  font-size: 0.77rem;
+}

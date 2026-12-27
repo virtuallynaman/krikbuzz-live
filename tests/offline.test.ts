@@ -24,6 +24,9 @@ it("restores a bounded public score and ignores damaged snapshots and stale tabs
   saveScore([ball]);
   saveScore([{ ...ball, recordedAt: 10 }]);
   expect(readScore()).toEqual([ball]);
+  const game = Array.from({ length: 62 }, (_, i) => ({ ...ball, seq: 62 - i }));
+  saveScore(game);
+  expect(readScore()).toEqual(game);
   for (const damaged of [
     "{",
     "[{}]",

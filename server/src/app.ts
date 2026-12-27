@@ -59,8 +59,10 @@ export function createApp(
       res.status(503).json({ status: "unavailable" });
     }
   });
-  app.get("/api/matches", async (_req, res) => {
-    res.json({ matches: await listMatches(pool) });
+  app.get("/api/matches", async (req, res) => {
+    res.json({
+      matches: await listMatches(pool, req.query.include === "gameStart"),
+    });
   });
   app.get("/api/matches/:id/balls", async (req, res) => {
     const parsed = subscription.shape.since.safeParse(req.query.since);

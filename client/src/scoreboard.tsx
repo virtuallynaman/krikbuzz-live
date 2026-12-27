@@ -1,6 +1,11 @@
+import { useState } from "react";
 import { Alerts } from "./Alerts.tsx";
 import type { Ball } from "./feed.ts";
 import {
+  filters,
+  type Filter,
+  matchesFilter,
+  groupOvers,
   teams,
   oversPerInnings,
   outcome,
@@ -170,41 +175,130 @@ export function Commentary({ feed }: { feed: Ball[] }) {
       <span className="sr" aria-live="polite" aria-atomic="true">
         {outcome(feed[0])}. {feed[0].score.runs} for {feed[0].score.wickets}.
       </span>
-      <ol aria-label="Recent deliveries">
-        {feed.map((b, i) => (
-          <li key={b.seq}>
-            {i > 0 && feed[i - 1].innings !== b.innings && (
-              <div className="divider">First innings · {b.battingTeam}</div>
-            )}
-            {i > 0 && b.overComplete && (
-              <div className="divider over-line">
-                <b>End of over {b.over}</b>
-                <span>
+      <GameFeed key={feed[0].gameId} feed={feed} />
+    </section>
+  );
+}
+
+function inningsLabel(ball: Ball) {
+  return (
+    (ball.innings === 1 ? "First" : "Second") + " innings · " + ball.battingTeam
+  );
+}
+
+function Breakdown({ overs }: { overs: ReturnType<typeof groupOvers> }) {
+  return (
+    <details className="breakdown">
+      <summary>Over by over</summary>
+      {overs.map(({ balls, last, runs }, i) => (
+        <div key={balls[0].seq}>
+          {overs[i - 1]?.last.innings !== last.innings && (
+            <h3>{inningsLabel(last)}</h3>
+          )}
+          <div className="over-row">
+            <span>Over {last.over}</span>
+            <div className="deliveries">
+              {balls.map((ball) => (
+                <Marker key={ball.seq} ball={ball} />
+              ))}
+            </div>
+            <b>
+              {runs} {runs === 1 ? "run" : "runs"}
+            </b>
+          </div>
+        </div>
+      ))}
+    </details>
+  );
+}
+
+const recent = 12;
+
+function GameFeed({ feed }: { feed: Ball[] }) {
+  const [filter, setFilter] = useState<Filter>("All balls");
+  const [expanded, setExpanded] = useState(false);
+  const overs = groupOvers(feed);
+  const matches = feed.filter((ball) => matchesFilter(ball, filter));
+  const visible = expanded ? matches : matches.slice(0, recent);
+  return (
+    <>
+      <div className="feed-tools">
+        <select
+          aria-label="Filter commentary"
+          value={filter}
+          onChange={(event) => {
+            setFilter(event.target.value as Filter);
+            setExpanded(false);
+          }}
+        >
+          {filters.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+        <Breakdown overs={overs} />
+      </div>
+      {!matches.length && (
+        <p role="status" className="empty">
+          No {filter.toLowerCase()} yet this game.
+        </p>
+      )}
+      <ol aria-label="Commentary, newest first" id="commentary-list">
+        {visible.map((b, i) => {
+          const previous = visible[i - 1];
+          const newInnings = previous?.innings !== b.innings;
+          // A filter can hide the sixth ball. Use the actual end-of-over score.
+          const end =
+            newInnings || previous.over !== b.over
+              ? overs.find(
+                  ({ last }) =>
+                    last.innings === b.innings && last.over === b.over,
+                )?.last
+              : undefined;
+          return (
+            <li key={b.seq}>
+              {newInnings && <div className="divider">{inningsLabel(b)}</div>}
+              {end?.overComplete && (
+                <div className="divider over-line">
+                  <b>End of over {b.over}</b>
+                  <span>
+                    {end.score.runs}/{end.score.wickets}
+                  </span>
+                </div>
+              )}
+              <div className="delivery">
+                <span className="number">
+                  {b.over - 1}.{b.ball}
+                </span>
+                <Marker ball={b} />
+                <div className="copy">
+                  <b>
+                    {b.bowler} to {b.batter}
+                  </b>
+                  <p>
+                    {b.commentary ??
+                      outcome(b) + (b.freeHit ? " · Free hit" : "")}
+                  </p>
+                </div>
+                <span className="total">
                   {b.score.runs}/{b.score.wickets}
                 </span>
               </div>
-            )}
-            <div className="delivery">
-              <span className="number">
-                {b.over - 1}.{b.ball}
-              </span>
-              <Marker ball={b} />
-              <div className="copy">
-                <b>
-                  {b.bowler} to {b.batter}
-                </b>
-                <p>
-                  {b.commentary ??
-                    outcome(b) + (b.freeHit ? " · Free hit" : "")}
-                </p>
-              </div>
-              <span className="total">
-                {b.score.runs}/{b.score.wickets}
-              </span>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ol>
-    </section>
+      {matches.length > recent && (
+        <button
+          className="history"
+          aria-controls="commentary-list"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded
+            ? "Show recent only"
+            : "Show older commentary (" + (matches.length - recent) + ")"}
+        </button>
+      )}
+    </>
   );
 }

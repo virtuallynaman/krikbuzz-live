@@ -79,9 +79,13 @@ export async function recordBall(
   });
 }
 
-export async function listMatches(pool: Database) {
+export async function listMatches(pool: Database, includeStart = false) {
+  // Read both replay boundaries in one snapshot, even during a game change.
+  const start = includeStart
+    ? `, (SELECT min(seq) FROM balls WHERE match_id=m.id AND game_id=m.game_id AND innings=1) AS "gameStartSeq"`
+    : "";
   const { rows } =
-    await pool.query(`SELECT m.id,m.last_seq AS "lastSeq", b.event AS "lastBall"
+    await pool.query(`SELECT m.id,m.last_seq AS "lastSeq", b.event AS "lastBall"${start}
  FROM matches m LEFT JOIN balls b ON b.match_id=m.id AND b.seq=m.last_seq ORDER BY m.id`);
   return rows.map((row) => ({
     ...row,

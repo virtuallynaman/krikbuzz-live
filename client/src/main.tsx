@@ -64,6 +64,7 @@ function MatchCentre() {
         updateBoard,
         chat.receive,
         snapshot[0]?.seq,
+        snapshot.at(-1)?.seq,
       ),
     [chat.receive, snapshot],
   );

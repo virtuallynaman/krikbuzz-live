@@ -4,6 +4,9 @@ import type { Board } from "./api.ts";
 import type { Ball } from "../../server/src/db/matches.ts";
 export type { Ball };
 
+// Five overs per side plus extras. The full eight-game rotation is tested against this cap.
+export const gameLimit = 96;
+
 export function follow(
   origin: string,
   receive: (ball: Ball) => void,
@@ -11,6 +14,7 @@ export function follow(
   onBoard?: (board: Board) => void,
   onChat?: (message: Chat) => void,
   savedCursor?: number,
+  savedStart?: number,
 ) {
   let last: number | undefined;
   let boundary = 0;
@@ -33,7 +37,7 @@ export function follow(
       if (last === undefined) {
         const controller = new AbortController();
         lookup = controller;
-        const res = await fetch(origin + "/api/matches", {
+        const res = await fetch(origin + "/api/matches?include=gameStart", {
           signal: AbortSignal.any([
             controller.signal,
             AbortSignal.timeout(5000),
@@ -45,10 +49,17 @@ export function follow(
         const match = data.matches.find((m: { id: string }) => m.id === "demo");
         if (!Number.isSafeInteger(match?.lastSeq)) throw Error();
         boundary = match.lastSeq;
+        // Older installations saved only a suffix. Rebuild it if still in that game.
+        const start = match.gameStartSeq;
+        const partial =
+          savedStart !== undefined && start != null && savedStart > start;
+        const since = Number.isSafeInteger(start)
+          ? start - 1
+          : boundary - gameLimit;
         last =
-          savedCursor !== undefined && savedCursor <= boundary
+          savedCursor !== undefined && savedCursor <= boundary && !partial
             ? savedCursor
-            : Math.max(0, boundary - 12);
+            : Math.max(0, since, boundary - gameLimit);
         savedCursor = undefined;
       }
       if (closed || offline) return;

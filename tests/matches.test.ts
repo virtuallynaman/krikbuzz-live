@@ -148,6 +148,11 @@ describe.skipIf(!url)("disposable PostgreSQL match", () => {
     );
     try {
       await expect.poll(() => seen.at(-1)?.seq).toBe(end);
+      const history = await balls(0);
+      expect(seen).toEqual(
+        history.filter((b) => b.gameId === history.at(-1)?.gameId),
+      );
+      expect(seen.length).toBeGreaterThan(12);
       const connected = Array.from(hub.clients);
       expect(connected).toHaveLength(1);
       connected[0].terminate();
@@ -167,6 +172,27 @@ describe.skipIf(!url)("disposable PostgreSQL match", () => {
       stop();
     }
   }, 10000);
+  it("rebuilds an older truncated snapshot within the same game", async () => {
+    const { lastSeq, lastBall } = await listing();
+    const seen: Ball[] = [];
+    const stop = follow(
+      base,
+      (b) => seen.push(b),
+      () => {},
+      undefined,
+      undefined,
+      lastSeq,
+      lastSeq - 11,
+    );
+    try {
+      await expect.poll(() => seen.at(-1)?.seq).toBe(lastSeq);
+      expect(seen).toEqual(
+        (await balls(0)).filter((b) => b.gameId === lastBall.gameId),
+      );
+    } finally {
+      stop();
+    }
+  });
   it("resumes a saved score beyond the recent window before enabling live controls", async () => {
     const { lastSeq } = await listing();
     const seen: number[] = [];

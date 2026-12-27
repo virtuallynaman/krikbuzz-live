@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 import { advance, type Position } from "../server/src/cricket/demo.ts";
 import {
   addBall,
+  groupOvers,
+  matchesFilter,
   marker,
   outcome,
   overSummary,
@@ -9,11 +11,12 @@ import {
   situation,
 } from "../client/src/match.ts";
 import { apply, startInnings } from "../server/src/cricket/score.ts";
-import type { Ball } from "../client/src/feed.ts";
+import { gameLimit, type Ball } from "../client/src/feed.ts";
 
-it("keeps the current game's recent deliveries and totals extras without consuming balls", () => {
+it("keeps the current game's complete deliveries and totals extras without consuming balls", () => {
   let state: Position | null = null;
   let feed: Ball[] = [];
+  let gameStart = 1;
   let runs = 0;
   for (let seq = 1; seq <= 500; seq++) {
     const step = advance(state);
@@ -28,9 +31,23 @@ it("keeps the current game's recent deliveries and totals extras without consumi
     };
     if (!feed.length || feed[0].inningsEnded || feed[0].overComplete) runs = 0;
     runs += ball.runs;
+    if (feed[0]?.gameId !== ball.gameId) gameStart = seq;
     feed = addBall(feed, ball);
     expect(feed.every((b) => b.gameId === ball.gameId)).toBe(true);
-    expect(feed.length).toBeLessThanOrEqual(12);
+    expect(feed.length).toBe(seq - gameStart + 1);
+    expect(feed.length).toBeLessThanOrEqual(gameLimit);
+    const groups = groupOvers(feed);
+    expect(groups.at(-1)?.runs).toBe(runs);
+    if (ball.gameEnded) {
+      expect(groups.flatMap((g) => g.balls)).toEqual([...feed].reverse());
+      for (const innings of [1, 2]) {
+        const side = groups.filter((g) => g.last.innings === innings);
+        expect(side.map((g) => g.last.over)).toEqual(side.map((_, i) => i + 1));
+        expect(side.reduce((sum, g) => sum + g.runs, 0)).toBe(
+          side.at(-1)?.last.score.runs,
+        );
+      }
+    }
     const over = overSummary(feed);
     expect(over.runs).toBe(runs);
     expect(over.pending).toBe(6 - ball.ball + Number(!ball.isLegal));
@@ -137,4 +154,22 @@ it("distinguishes penalties from additional bat runs in the strip and spoken sco
     "No-ball · 1 extra",
     1,
   ]);
+});
+
+it("filters on bat runs and dismissal, even when an extra changes the total", () => {
+  for (const kind of ["legal", "noBall"] as const) {
+    for (const batRuns of [0, 1, 2, 3, 4, 6] as const) {
+      const { event } = apply(startInnings(), { kind, batRuns });
+      expect(matchesFilter(event, "All balls")).toBe(true);
+      expect(matchesFilter(event, "Boundaries")).toBe(
+        batRuns === 4 || batRuns === 6,
+      );
+      expect(matchesFilter(event, "Wickets")).toBe(false);
+    }
+  }
+  for (const kind of ["wide", "bowled"] as const) {
+    const { event } = apply(startInnings(), { kind, batRuns: 0 });
+    expect(matchesFilter(event, "Wickets")).toBe(kind === "bowled");
+    expect(matchesFilter(event, "Boundaries")).toBe(false);
+  }
 });

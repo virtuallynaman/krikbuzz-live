@@ -1,4 +1,4 @@
-import type { Ball } from "./feed.ts";
+import { gameLimit, type Ball } from "./feed.ts";
 const key = "krikbuzz.demo.v1";
 
 export function readScore(): Ball[] {
@@ -6,7 +6,7 @@ export function readScore(): Ball[] {
     const rows: Ball[] = JSON.parse(localStorage.getItem(key) ?? "[]");
     if (
       Array.isArray(rows) &&
-      rows.length <= 12 &&
+      rows.length <= gameLimit &&
       rows.every(
         (b, i) =>
           b.type === "ball" &&
@@ -49,7 +49,7 @@ export function readScore(): Ball[] {
 export function saveScore(feed: Ball[]) {
   try {
     if (feed.length && feed[0].recordedAt >= (readScore()[0]?.recordedAt ?? 0))
-      localStorage.setItem(key, JSON.stringify(feed.slice(0, 12)));
+      localStorage.setItem(key, JSON.stringify(feed.slice(0, gameLimit)));
   } catch {
     /* Storage can be disabled or full. Live updates still work. */
   }
