@@ -113,7 +113,10 @@ curl -fsS "$ORIGIN/api/health"
 curl -fsS "$ORIGIN/api/ready"
 curl -fsS "$ORIGIN/api/matches"
 node tests/verify-stream.ts "$ORIGIN"
+node tests/verify-fanout.ts "$ORIGIN"
 ```
+
+The first stream test compares the server timestamp with the client clock. Negative delays invalidate that reading. The second test uses one monotonic clock and one extra reader of the uncached matches endpoint. A request that saw the previous database cursor necessarily started before commit. Timing from that request to each socket receipt gives a conservative upper bound that includes polling delay. This assumes one authoritative database and fresh reads. Both tests check ordered catch-up. Keep the two measurements separate.
 
 Require the exact health JSON, fresh deliveries at least every three seconds, 600/600 receptions below one second, ordered catch-up, a trusted certificate and HTTP redirect. Confirm public WSS, mobile incognito signup/login, a fan denied simulation, an administrator advancing one delivery, locked and settled picks across two windows, leaderboard, allowed chat, abuse 422, sixth attempt 429, stored answers and a refusal. Test a short network drop. Check quota before real moderation. Review logs privately and record results. Check recovery across a controlled reboot before opening the demo for evaluation.
 
@@ -153,4 +156,54 @@ prod up -d --wait --no-build
 
 Check sequence continuity, roles, login and replay. Reassociate the Elastic IP if replacing the VM and repeat public checks. A dump can lose everything since the backup, including deliveries, accounts, picks and AI reservations. Recheck provider usage before enabling calls. Reload clients after such a recovery.
 
-For an update, take the backup, validate the new archive and build before swapping. Run `prod up -d --no-build --wait` from the new directory with the same project and environment. Recheck the external link. Rebuild the previous archive to roll back compatible code. For an incompatible migration, stop writes and recover into separate empty storage. Preserve the failed volume for diagnosis. Retire the address, VM, disks and private data only after the approved service window ends.
+## Upgrading from the December 26 release
+
+Verify a fresh encrypted off-host restore before cutover. Record the current cursor, service IDs, disk, memory and AI ledger. Preserve the old release directory and tag the two running application images **before** building. The database bind mount for initialization points inside that release. Recreating the entire project from another directory can restart PostgreSQL.
+
+Run these commands with Docker access in the old release. Use unique rollback tags for subsequent upgrades. The `prod` function above must refer to the existing environment and project.
+
+```sh
+for service in api web; do
+  docker tag "$(docker inspect --format '{{.Image}}' "$(prod ps -q "$service")")" "krikbuzz-rollback-$service:d274b3f"
+done
+```
+
+Append the stable VAPID settings privately, preserving every previous setting. Encrypt the updated environment separately and compare its decrypted bytes with the host file without printing either. In the new release, validate the checksum, build and run the configuration checks above while the old containers serve. Do not start a parallel simulator. For these application-only changes, replace one service at a time.
+
+```sh
+prod up -d --no-deps --no-build --wait --wait-timeout 90 api
+```
+
+Check the same database container, eight migrations, advancing cursor, health, readiness, push key and recap endpoint. Then run the following command.
+
+```sh
+prod up -d --no-deps --no-build --wait --wait-timeout 90 web
+```
+
+Verify TLS, every client file, the worker MIME type and revalidation, the saved cursor through live play, all mandatory flows, push delivery, real recap selection, usage and resources. Measure the delivery gap across replacement. Existing sockets may reconnect.
+
+### Rolling back to the previous API and client
+
+If migration or startup fails, the cursor stalls or required flows regress, return to the tagged images. Migrations 007 and 008 only add tables, an index and a foreign key referencing balls. Both run inside the existing migration transaction. Leave successful migrations and all data intact. The older runner checks only its own filenames. A local restore rehearsal wrote consecutive balls using the new, old and new compiled database code.
+
+If new HTML reached users, copy [the retirement worker](deploy/retire-worker.js) from this checkout alongside a private rollback override on the host. It is deliberately outside the application archive. Use a readable file inside a protected directory. In the **old** release use an override like this, replacing the example absolute path.
+
+```yaml
+services:
+  api:
+    image: krikbuzz-rollback-api:d274b3f
+  web:
+    image: krikbuzz-rollback-web:d274b3f
+    volumes:
+      - /absolute/path/retire-worker.js:/srv/sw.js:ro
+```
+
+```sh
+prod -f /absolute/path/rollback.yaml config -q
+prod -f /absolute/path/rollback.yaml up -d --no-deps --no-build --wait web
+prod -f /absolute/path/rollback.yaml up -d --no-deps --no-build --wait api
+```
+
+Skip web replacement if only the API changed. Keep serving the replacement at `/sw.js` as revalidated JavaScript for returning clients. A 404 can leave an installed worker active. The replacement takes control, deletes only Krikbuzz shell caches and unregisters. It leaves tabs open for drafts. Offline users may retain the shell until the next successful update check. Reload online and confirm old HTML, no registration, continued sequence, authentication and replay. The previous API sends no alerts. A later rollout may require renewed browser opt-in. Preserve the VAPID pair.
+
+For incompatible migrations or storage failure, stop writes and recover into separate empty storage. Preserve the failed volume for diagnosis. Retire the address, VM, disks and private data only after the approved service window ends.
